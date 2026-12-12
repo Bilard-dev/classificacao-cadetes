@@ -2044,18 +2044,18 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       {/* MODAL CLASSIFICAÇÃO PRÉVIA (RESTRITA A QUEM COMPLETOU TUDO) */}
       {isClassificacaoModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsClassificacaoModalOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: '880px', width: '95vw' }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header" style={{ background: 'linear-gradient(135deg, #0b2447, #0e3568)', color: '#fff', borderBottom: 'none' }}>
+          <div className="modal-card" style={{ maxWidth: '640px', width: '95vw' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header" style={{ background: 'linear-gradient(135deg, #0b2447, #0e3568)', color: '#fff', borderBottom: 'none', padding: '16px 20px' }}>
               <div>
-                <h3 style={{ margin: 0, color: '#fff' }}>🏆 Classificação Prévia · 2º CFO (Aspirantes 2028)</h3>
-                <small style={{ color: 'rgba(255,255,255,0.85)' }}>
-                  Exibe apenas cadetes que já preencheram 100% das notas (29/29 matérias + 11 meses de Conduta)
+                <h3 style={{ margin: 0, color: '#fff', fontSize: '15.5px' }}>🏆 Classificação Prévia · 2º CFO</h3>
+                <small style={{ color: 'rgba(255,255,255,0.82)', fontSize: '11.5px' }}>
+                  Somente cadetes que completaram 29/29 matérias + 11 meses de Conduta
                 </small>
               </div>
               <button className="link" style={{ color: '#fff' }} onClick={() => setIsClassificacaoModalOpen(false)}>{ICONS.close}</button>
             </div>
 
-            <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
+            <div className="modal-body" style={{ maxHeight: '76vh', overflowY: 'auto', padding: '16px 18px', gap: '12px' }}>
               {!cadetePreencheuTudo ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '8px 0' }}>
                   <div style={{
@@ -2227,32 +2227,57 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                             Nenhum cadete encontrado com esse filtro.
                           </div>
                         ) : (
-                          <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+                          <table className="rank-table">
                             <thead>
                               <tr>
-                                <th>Pos.</th>
-                                <th>RE</th>
+                                <th style={{ width: '58px', textAlign: 'center' }}>Pos.</th>
+                                <th style={{ width: '104px' }}>RE</th>
                                 <th>QRA</th>
-                                <th>Média 2º CFO</th>
+                                <th style={{ textAlign: 'right', width: '120px' }}>Média 2º CFO</th>
                               </tr>
                             </thead>
                             <tbody>
                               {filtrados.map(c => {
                                 const isEu = c.re === cadeteRe;
+                                const posBadgeStyle =
+                                  c.posPrevia === 1
+                                    ? { background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }
+                                    : c.posPrevia === 2
+                                      ? { background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1' }
+                                      : c.posPrevia === 3
+                                        ? { background: '#ffedd5', color: '#9a3412', border: '1px solid #fdba74' }
+                                        : null;
                                 return (
                                   <tr
                                     key={c.re}
                                     ref={isEu ? minhaPosicaoRowRef : undefined}
-                                    style={isEu ? { background: '#eff6ff', fontWeight: '700' } : undefined}
+                                    style={isEu ? { background: '#eff6ff' } : undefined}
                                   >
-                                    <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posPrevia}º</td>
-                                    <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
-                                    <td style={{ fontWeight: '700', color: 'var(--blue)' }}>
-                                      <div>
-                                        {c.qra || '—'} {isEu && <span className="chip ok" style={{ fontSize: '10px', marginLeft: '4px' }}>Você</span>}
+                                    <td className="num" style={{ textAlign: 'center', fontWeight: '800' }}>
+                                      {posBadgeStyle ? (
+                                        <span style={{
+                                          display: 'inline-block',
+                                          minWidth: '30px',
+                                          padding: '2px 7px',
+                                          borderRadius: '999px',
+                                          fontSize: '12px',
+                                          fontWeight: '800',
+                                          ...posBadgeStyle
+                                        }}>
+                                          {c.posPrevia}º
+                                        </span>
+                                      ) : (
+                                        <span style={{ color: 'var(--blue)' }}>{c.posPrevia}º</span>
+                                      )}
+                                    </td>
+                                    <td className="num" style={{ fontWeight: '600', color: '#475569', whiteSpace: 'nowrap' }}>{c.re}</td>
+                                    <td style={{ fontWeight: '700', color: '#0f172a' }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                        <span style={{ color: 'var(--blue)' }}>{c.qra || '—'}</span>
+                                        {isEu && <span className="chip ok" style={{ fontSize: '10px' }}>Você</span>}
                                       </div>
                                       {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
-                                        <div style={{ marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                        <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                                           <span
                                             title={`Faltam provas: ${c.provasPendentes.map(p => p.texto).join('; ')}`}
                                             style={{
@@ -2273,8 +2298,18 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                         </div>
                                       )}
                                     </td>
-                                    <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>
-                                      {formatMil(c.media2Cfo)}
+                                    <td className="num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                      <span style={{
+                                        display: 'inline-block',
+                                        padding: '3px 9px',
+                                        borderRadius: '8px',
+                                        background: isEu ? '#dbeafe' : '#f1f5f9',
+                                        color: isEu ? '#1e40af' : '#0f172a',
+                                        fontWeight: '800',
+                                        fontSize: '13.5px'
+                                      }}>
+                                        {formatMil(c.media2Cfo)}
+                                      </span>
                                     </td>
                                   </tr>
                                 );

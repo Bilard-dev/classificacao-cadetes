@@ -896,36 +896,54 @@ html {
     }
 
     /* Tabelas e elementos das abas adicionais */
-    .ds-table {
+    .ds-table,
+    .rank-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 13px;
     }
-    .ds-table th {
-      padding: 12px 14px;
-      background: var(--track);
+    .ds-table th,
+    .rank-table th {
+      padding: 11px 14px;
+      background: #f8fafc;
       color: var(--muted);
-      font-weight: 600;
-      font-size: 12px;
+      font-weight: 700;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
       text-align: left;
-      border-bottom: 1px solid var(--line);
+      border-bottom: 1.5px solid var(--line);
       white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 2;
     }
-    .ds-table td {
-      padding: 12px 14px;
+    .ds-table td,
+    .rank-table td {
+      padding: 11px 14px;
       border-bottom: 1px solid var(--line);
       color: var(--ink);
+      vertical-align: middle;
     }
-    .ds-table tr:last-child td {
+    .ds-table tr:last-child td,
+    .rank-table tbody tr:last-child td {
       border-bottom: 0;
     }
-    .ds-table tr:hover td {
-      background: var(--track);
+    .ds-table tr:hover td,
+    .rank-table tbody tr:hover td {
+      background: #f8fafc;
     }
     .ds-table tr.highlight td {
       background: var(--blue-soft);
       color: var(--blue);
       font-weight: 600;
+    }
+    @media (max-width: 640px) {
+      .rank-table th,
+      .rank-table td {
+        padding: 9px 8px;
+        font-size: 12px;
+      }
     }
 
     .ds-input {
