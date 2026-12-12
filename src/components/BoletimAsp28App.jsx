@@ -760,6 +760,48 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         </div>
       ) : (
         <>
+          {/* ATALHO RÁPIDO EM DESTAQUE (IMPORTAR SGE + DOCUMENTO COMPROBATÓRIO) */}
+          <div style={{
+            background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.05) 0%, rgba(5, 150, 105, 0.07) 100%)',
+            border: '1px solid #cbd5e1',
+            borderRadius: '16px',
+            padding: '12px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap'
+          }}>
+            <div style={{ fontSize: '12.5px', color: '#1e293b', lineHeight: '1.4' }}>
+              <strong>Passo a passo rápido:</strong>{' '}
+              <span>1) Importe sua tabela do SGE</span> · <span>2) Confira sua Conduta (P1)</span> · <span>3) Baixe seu PDF comprobatório</span>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="ds-btn success"
+                onClick={() => {
+                  setSgeEtapa('colar');
+                  setSgeTexto('');
+                  setSgeResultado(null);
+                  setIsSgeModalOpen(true);
+                }}
+                style={{ fontWeight: '700', fontSize: '12.5px', padding: '8px 14px' }}
+              >
+                📥 1. Importar do SGE
+              </button>
+              <button
+                type="button"
+                className="ds-btn primary"
+                onClick={() => handleGerarPdf('download')}
+                disabled={pdfLoading}
+                style={{ fontWeight: '700', fontSize: '12.5px', padding: '8px 14px' }}
+              >
+                {ICONS.file} {pdfLoading ? 'Gerando PDF...' : '2. Baixar PDF Comprobatório'}
+              </button>
+            </div>
+          </div>
+
           {/* HERO GRID: CÁLCULO 2º CFO + AUDITORIA VS ADMINISTRAÇÃO */}
           <div className="grid2">
             {/* Card Esquerdo: Nota Calculada (P2 + P1) */}
@@ -951,10 +993,21 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 <button
                   type="button"
                   className="ds-btn primary"
-                  onClick={() => setIsPdfModalOpen(true)}
-                  style={{ flex: 1, minWidth: '190px', fontWeight: '700', fontSize: '12.5px' }}
+                  onClick={() => handleGerarPdf('download')}
+                  disabled={pdfLoading}
+                  style={{ flex: 1, minWidth: '180px', fontWeight: '700', fontSize: '12.5px' }}
                 >
-                  {ICONS.file} Gerar Documento Comprobatório (PDF)
+                  {ICONS.file} {pdfLoading ? 'Gerando PDF...' : 'Baixar Documento Comprobatório (PDF)'}
+                </button>
+
+                <button
+                  type="button"
+                  className="ds-btn"
+                  onClick={() => setIsPdfModalOpen(true)}
+                  style={{ fontWeight: '700', fontSize: '12px' }}
+                  title="Imprimir ou personalizar opções do PDF"
+                >
+                  🖨️ Imprimir / Opções
                 </button>
 
                 {auditoria.temNotaAdmin && (
