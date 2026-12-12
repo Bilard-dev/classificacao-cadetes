@@ -740,32 +740,37 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         flexWrap: 'wrap'
       }}>
         <div className="who" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span className="pill">
+          <span className="pill" title={cadete.nome}>
             {ICONS.user}
-            <span><strong>{cadete.qra ? `${cadete.qra} · ` : ''}{cadete.nome}</strong> · RE {cadeteRe}</span>
+            <span><strong>{cadete.qra || cadete.nome}</strong> · RE {cadeteRe}</span>
           </span>
           <span className="pill" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8', fontWeight: '700' }}>
             2º CFO · Aspirantes 2028
           </span>
         </div>
 
-        <button
-          type="button"
-          className="ds-btn danger"
-          onClick={onLogout}
-          style={{
-            borderRadius: '999px',
-            padding: '7px 18px',
-            fontWeight: '700',
-            fontSize: '12.5px',
-            background: '#dc2626',
-            borderColor: '#b91c1c',
-            color: '#ffffff'
-          }}
-          title="Sair e consultar outro RE"
-        >
-          Sair
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '11.5px', color: '#94a3b8', fontWeight: '500', letterSpacing: '0.01em' }}>
+            Desenvolvido por Bilard - Asp 28
+          </span>
+          <button
+            type="button"
+            className="ds-btn danger"
+            onClick={onLogout}
+            style={{
+              borderRadius: '999px',
+              padding: '7px 18px',
+              fontWeight: '700',
+              fontSize: '12.5px',
+              background: '#dc2626',
+              borderColor: '#b91c1c',
+              color: '#ffffff'
+            }}
+            title="Sair e consultar outro RE"
+          >
+            Sair
+          </button>
+        </div>
       </div>
 
       {feedback && (
