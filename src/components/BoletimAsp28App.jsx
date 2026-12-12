@@ -9,6 +9,14 @@ import {
   listarClassificacaoPreviaCompletos
 } from '../services/asp28Service';
 import { isSupabaseAtivo } from '../services/supabaseClient';
+import {
+  REGRAS_2CFO_PADRAO as REGRAS_2CFO,
+  parseNota,
+  calcularAproveitamento,
+  listarProvasFaltantesMateria,
+  isMateriaResolvida,
+  extrairPendenciasProvasDeNotas
+} from '../utils/boletimHelpers';
 import { formatarRe } from '../data/asp28Roster';
 
 const ICONS = {
@@ -30,33 +38,11 @@ const ICONS = {
   database: <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
 };
 
-const REGRAS_2CFO = {
-  pesoIntelectual: 2,
-  pesoConduta: 1,
-  divisorCfo: 3,
-  notaIsencaoGeral: 7.0,
-  notaIsencaoEf: 6.0,
-  notaAprovacaoGeral: 5.0,
-  notaAprovacaoEf: 6.0,
-  pesoVcVeVc: 2,
-  pesoVcVeVe: 1,
-  divisorVcVe: 3,
-  pesoVfMm: 3,
-  pesoVfProva: 1,
-  divisorVf: 4
-};
-
 const MATERIAS_2CFO = MATERIAS_2CFO_ANTIGO.map(m =>
   m.id === 'c2_ed_fisica_2' ? { ...m, tipo: '2VC', isEF: true, nome: 'EDUCAÇÃO FÍSICA II' } : m
 );
 
-function parseNota(val) {
-  if (val === undefined || val === null || val === '') return null;
-  const s = String(val).replace(',', '.').trim();
-  if (!s || s === '—' || s === '-' || ['nan', 'undefined', 'null'].includes(s.toLowerCase())) return null;
-  const n = parseFloat(s);
-  return isNaN(n) ? null : Math.max(0, Math.min(10, n));
-}
+const isMateriaIncompleta = (materia, notasObj) => !isMateriaResolvida(materia, notasObj);
 
 const MESES_CONDUTA_QTD = 11; // Apenas Janeiro a Novembro (Dezembro bloqueado)
 
@@ -84,54 +70,6 @@ function calcularP1Conduta(condutasArr = []) {
 function formatMil(val) {
   if (val === null || val === undefined || isNaN(val)) return '0,000';
   return (Math.round(val * 1000) / 1000).toFixed(3).replace('.', ',');
-}
-
-function calcularAproveitamento(materia, notas = {}) {
-  const { tipo } = materia;
-  let mm = null;
-
-  if (tipo === 'PRATICA_1VC') {
-    const v = parseNota(notas.vc1);
-    if (v !== null) mm = v;
-  } else if (tipo === 'VC_VE') {
-    const vc = parseNota(notas.vc1);
-    const ve = parseNota(notas.ve1);
-    if (vc !== null && ve !== null) mm = (2 * vc + 1 * ve) / 3;
-    else if (vc !== null) mm = vc;
-  } else if (tipo === '2VC' || tipo === 'EF') {
-    const vc1 = parseNota(notas.vc1 !== undefined ? notas.vc1 : notas.taf1);
-    const vc2 = parseNota(notas.vc2 !== undefined ? notas.vc2 : (notas.taf2 !== undefined ? notas.taf2 : notas.ve1));
-    if (vc1 !== null && vc2 !== null) mm = (vc1 + vc2) / 2;
-    else if (vc1 !== null) mm = vc1;
-    else if (vc2 !== null) mm = vc2;
-  }
-
-  if (mm === null) {
-    return { mm: null, mf: null, status: 'Cursando', isVf: false };
-  }
-
-  const isEF = Boolean(materia.isEF || tipo === 'EF' || materia.id === 'c2_ed_fisica_2');
-  const notaIsencao = isEF ? REGRAS_2CFO.notaIsencaoEf : REGRAS_2CFO.notaIsencaoGeral;
-  const notaAprovacao = isEF ? REGRAS_2CFO.notaAprovacaoEf : REGRAS_2CFO.notaAprovacaoGeral;
-  const vf = parseNota(notas.vf);
-  const pegouVf = mm < notaIsencao || vf !== null;
-
-  if (!pegouVf) {
-    return { mm, mf: mm, status: 'Aprovado por Isenção', isVf: false };
-  }
-
-  if (vf !== null) {
-    const mf = (3 * mm + 1 * vf) / 4;
-    return {
-      mm,
-      mf,
-      status: mf >= notaAprovacao ? 'Aprovado em Exame' : 'Reprovado em Exame',
-      isVf: true,
-      notaVf: vf
-    };
-  }
-
-  return { mm, mf: mm, status: 'VF Pendente', isVf: true };
 }
 
 function calcularMetaReversa(materia, n = {}) {
@@ -162,15 +100,6 @@ function calcularMetaReversa(materia, n = {}) {
   }
 
   return null;
-}
-
-function isMateriaIncompleta(materia, notas) {
-  const n = notas[materia.id] || {};
-  const vc1 = parseNota(n.vc1 ?? n.taf1);
-  if (vc1 === null) return true;
-  if (materia.tipo === 'VC_VE') return parseNota(n.ve1) === null;
-  if (materia.tipo === '2VC' || materia.tipo === 'EF') return parseNota(n.vc2 ?? n.taf2) === null;
-  return false;
 }
 
 function formatarSgeData(isoStr) {
@@ -319,6 +248,11 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
   const cadetePreencheuTudo = totalFaltamPreencher === 0 && mesesPreenchidosCount >= MESES_CONDUTA_QTD;
 
+  const pendenciasProvasLista = useMemo(
+    () => extrairPendenciasProvasDeNotas(notas, MATERIAS_2CFO),
+    [notas]
+  );
+
   const materiasComNotaCount = useMemo(() => {
     return MATERIAS_2CFO.filter(m => {
       const n = notas[m.id];
@@ -396,12 +330,36 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   };
 
   const handleAtualizarNota = (materiaId, campo, valor) => {
+    const materiaObj = MATERIAS_2CFO.find(m => m.id === materiaId);
+    setNotas(prev => {
+      const novoObj = {
+        ...(prev[materiaId] || {}),
+        [campo]: valor
+      };
+      if (materiaObj && listarProvasFaltantesMateria(materiaObj, novoObj).length === 0) {
+        delete novoObj.faltaJustificada;
+      }
+      const updated = {
+        ...prev,
+        [materiaId]: novoObj
+      };
+      if (!isModoSimulacao) {
+        agendarSync(updated, condutas, notaAdminInput, { notas: updated });
+      }
+      return updated;
+    });
+  };
+
+  const handleAlternarFaltaProva = (materia) => {
+    const atual = Boolean(notas[materia.id]?.faltaJustificada);
+    const proximoEstado = !atual;
+    const faltantes = listarProvasFaltantesMateria(materia, notas[materia.id] || {});
     setNotas(prev => {
       const updated = {
         ...prev,
-        [materiaId]: {
-          ...(prev[materiaId] || {}),
-          [campo]: valor
+        [materia.id]: {
+          ...(prev[materia.id] || {}),
+          faltaJustificada: proximoEstado
         }
       };
       if (!isModoSimulacao) {
@@ -409,6 +367,11 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       }
       return updated;
     });
+    if (proximoEstado && faltantes.length > 0) {
+      showFeedback(`⚠️ Pendência (${faltantes.join(', ')}) registrada em ${materia.nome}. Ela aparecerá com alerta no ranking até a nota ser lançada.`);
+    } else {
+      showFeedback(`✓ Pendência removida de ${materia.nome}.`);
+    }
   };
 
   const handleAtualizarNotaAdmin = (val) => {
@@ -996,8 +959,10 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                   </div>
                   <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
                     {totalFaltamPreencher === 0
-                      ? '✓ Todas as 29 matérias preenchidas'
-                      : `Faltam ${totalFaltamPreencher} matérias (use "Importar do SGE")`}
+                      ? (pendenciasProvasLista.length > 0
+                        ? `✓ 29 matérias resolvidas (⚠️ ${pendenciasProvasLista.length} c/ prova pendente)`
+                        : '✓ Todas as 29 matérias preenchidas')
+                      : `Faltam provas em ${totalFaltamPreencher} matéria(s) — preencha ou marque "Não fiz / Falta"`}
                   </div>
                 </div>
               </div>
@@ -1290,11 +1255,46 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               </div>
             </div>
 
+            {totalFaltamPreencher > 0 && (
+              <div style={{
+                marginTop: '14px',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                background: '#fffbeb',
+                border: '1.5px solid #fcd34d',
+                color: '#92400e',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '12px',
+                flexWrap: 'wrap',
+                fontSize: '12.5px'
+              }}>
+                <div>
+                  <strong>⚠️ Notas incompletas ({totalFaltamPreencher} matéria{totalFaltamPreencher > 1 ? 's' : ''}):</strong>{' '}
+                  Se você ainda não fez alguma <strong>VC1, VC2, VE1 ou VF</strong>, clique no botão{' '}
+                  <strong>"⏳ Não fiz / Falta prova"</strong> dentro da matéria para incluí-la na Classificação Prévia com o triângulo de atenção.
+                </div>
+                {filtroStatus !== 'falta' && (
+                  <button
+                    type="button"
+                    className="ds-btn"
+                    onClick={() => setFiltroStatus('falta')}
+                    style={{ background: '#ffffff', borderColor: '#f59e0b', color: '#92400e', fontWeight: '700', fontSize: '12px' }}
+                  >
+                    Ver {totalFaltamPreencher} pendente{totalFaltamPreencher > 1 ? 's' : ''}
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className={modoGrade ? 'list' : 'list rows'} style={{ marginTop: '16px' }}>
               {materiasFiltradas.map(m => {
                 const n = notas[m.id] || {};
                 const ap = calcularAproveitamento(m, n);
                 const meta = calcularMetaReversa(m, n);
+                const faltantes = listarProvasFaltantesMateria(m, n);
+                const temFaltaJustificada = faltantes.length > 0 && Boolean(n.faltaJustificada);
                 const isEF = Boolean(m.isEF || m.id === 'c2_ed_fisica_2');
                 const isPratica = m.tipo === 'PRATICA_1VC';
                 const temVc2 = (m.tipo === '2VC' || isEF) && !isPratica;
@@ -1304,7 +1304,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 const numCols = 1 + (temVc2 ? 1 : 0) + (temVe1 ? 1 : 0) + (mostrarVf ? 1 : 0) + 1;
 
                 return (
-                  <div key={m.id} className={`card ${ap.isVf ? 'fail' : 'ok'}`}>
+                  <div key={m.id} className={`card ${ap.isVf ? 'fail' : (faltantes.length > 0 ? 'warn' : 'ok')}`}>
                     <div className="body">
                       <h4 className="title">{m.nome}</h4>
                       <div className="meta">
@@ -1315,6 +1315,13 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                         <span className={`chip ${ap.isVf ? 'warn' : ''}`} style={!ap.isVf && ap.mf !== null ? { background: 'var(--green-soft)', color: 'var(--green)', borderColor: 'var(--green-line)' } : {}}>
                           {ap.status === 'Aprovado por Isenção' ? '✓ Isento' : ap.status}
                         </span>
+                        {faltantes.length > 0 && (
+                          <span className="chip warn">
+                            {temFaltaJustificada
+                              ? `⚠️ Falta ${faltantes.join(', ')} (registrada)`
+                              : `⚠️ Faltando ${faltantes.join(', ')}`}
+                          </span>
+                        )}
                       </div>
 
                       <div className="grades" style={{ '--n': numCols }}>
@@ -1375,7 +1382,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                       </div>
                     </div>
 
-                    <div className="foot">
+                    <div className="foot" style={{ flexWrap: 'wrap', gap: '8px' }}>
                       <span className="l">
                         {ap.isVf ? ICONS.warn : ICONS.ok}
                         <span>
@@ -1384,9 +1391,31 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                             : (ap.mf !== null ? `Média Parcial (MM): ${formatMil(ap.mm)}` : 'Aguardando notas')}
                         </span>
                       </span>
-                      <span className="pill fin num">
-                        <i>MF</i> {ap.mf !== null ? formatMil(ap.mf) : '—'}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        {faltantes.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleAlternarFaltaProva(m)}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '8px',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              border: temFaltaJustificada ? '1px solid #d97706' : '1.5px solid #f59e0b',
+                              background: temFaltaJustificada ? '#fef3c7' : '#fffbeb',
+                              color: '#92400e'
+                            }}
+                          >
+                            {temFaltaJustificada
+                              ? `⚠️ Falta ${faltantes.join(', ')} (Desmarcar)`
+                              : `⏳ Não fiz / Falta ${faltantes.join(', ')}`}
+                          </button>
+                        )}
+                        <span className="pill fin num">
+                          <i>MF</i> {ap.mf !== null ? formatMil(ap.mf) : '—'}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1995,7 +2024,30 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                     <td style={{ fontWeight: '700', color: 'var(--blue)' }}>
                                       {c.qra || '—'} {isEu && <span className="chip ok" style={{ fontSize: '10px', marginLeft: '4px' }}>Você</span>}
                                     </td>
-                                    <td>{c.nome}</td>
+                                    <td>
+                                      <div>{c.nome}</div>
+                                      {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
+                                        <div style={{ marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                          <span
+                                            title={`Faltam provas: ${c.provasPendentes.map(p => p.texto).join('; ')}`}
+                                            style={{
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              gap: '4px',
+                                              padding: '2px 7px',
+                                              borderRadius: '999px',
+                                              background: '#fef3c7',
+                                              border: '1px solid #f59e0b',
+                                              color: '#92400e',
+                                              fontSize: '10.5px',
+                                              fontWeight: '700'
+                                            }}
+                                          >
+                                            ⚠️ Falta: {c.provasPendentes.map(p => `${p.materiaNome} (${p.provas.join('/')})`).join(' · ')}
+                                          </span>
+                                        </div>
+                                      )}
+                                    </td>
                                     <td className="num">{formatMil(c.p2)}</td>
                                     <td className="num">{formatMil(c.p1)}</td>
                                     <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>

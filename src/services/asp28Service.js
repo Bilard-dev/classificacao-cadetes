@@ -4,6 +4,7 @@ import {
   formatarRe,
   normalizarReDigits
 } from '../data/asp28Roster';
+import { extrairPendenciasProvasDeNotas } from '../utils/boletimHelpers';
 
 const ROSTER_LOCAL_KEY = 'asp28_roster_oficial';
 const CONFERENCIAS_LOCAL_KEY = 'asp28_conferencias_log';
@@ -223,6 +224,7 @@ export async function salvarDadosCadete(re, dados = {}) {
       ...(dados.notaAdminManual !== undefined ? { nota_admin_informada: parseNotaNum(dados.notaAdminManual) } : {}),
       ...(dados.diferenca !== undefined ? { diferenca: parseNotaNum(dados.diferenca) } : {}),
       ...(dados.statusConferencia !== undefined ? { status_conferencia: dados.statusConferencia } : {}),
+      ...(dados.notas !== undefined ? { provas_pendentes: extrairPendenciasProvasDeNotas(dados.notas) } : {}),
       atualizado_em: new Date().toISOString()
     };
     localStorage.setItem(cadeteKey(re, 'resumo'), JSON.stringify(novoResumo));
@@ -430,7 +432,7 @@ export async function listarRankingProvisorioAdmin() {
         supabase.from('cadetes_asp28').select('re, qra, nome_completo, nota_admin_2cfo, classificacao_admin_2cfo, nota_1cfo, classificacao_1cfo'),
         supabase
           .from('notas_cadete_2cfo')
-          .select('re, qra, nome_completo, materias_preenchidas, meses_conduta, nota_calculada_p2, nota_calculada_p1, nota_calculada_2cfo, nota_admin_informada, diferenca, status_conferencia, atualizado_em')
+          .select('re, qra, nome_completo, materias_preenchidas, meses_conduta, nota_calculada_p2, nota_calculada_p1, nota_calculada_2cfo, nota_admin_informada, diferenca, status_conferencia, atualizado_em, notas_disciplinas')
       ]);
 
       if (Array.isArray(cadetesDb)) {
@@ -478,6 +480,9 @@ export async function listarRankingProvisorioAdmin() {
     const temLancamento = matPreenchidas > 0 || mesesConduta > 0;
     const completo = matPreenchidas >= 29 && mesesConduta >= 11;
     const situacaoPreenchimento = completo ? 'completo' : (temLancamento ? 'parcial' : 'pendente');
+    const provasPendentes = res?.notas_disciplinas
+      ? extrairPendenciasProvasDeNotas(res.notas_disciplinas)
+      : (Array.isArray(res?.provas_pendentes) ? res.provas_pendentes : []);
 
     todos.push({
       re: formatarRe(cad.re),
@@ -494,6 +499,7 @@ export async function listarRankingProvisorioAdmin() {
       diferenca: dif,
       statusConferencia: res?.status_conferencia || 'pendente',
       situacaoPreenchimento,
+      provasPendentes,
       atualizadoEm: res?.atualizado_em || null
     });
   });

@@ -463,7 +463,30 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                       <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posProvisoria}º</td>
                       <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
                       <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
-                      <td>{c.nome}</td>
+                      <td>
+                        <div>{c.nome}</div>
+                        {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
+                          <div style={{ marginTop: '3px' }}>
+                            <span
+                              title={`Faltam provas: ${c.provasPendentes.map(p => p.texto).join('; ')}`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: '#fef3c7',
+                                border: '1px solid #f59e0b',
+                                color: '#92400e',
+                                fontSize: '10.5px',
+                                fontWeight: '700'
+                              }}
+                            >
+                              ⚠️ Falta: {c.provasPendentes.map(p => `${p.materiaNome} (${p.provas.join('/')})`).join(' · ')}
+                            </span>
+                          </div>
+                        )}
+                      </td>
                       <td>
                         <span className={`chip ${c.situacaoPreenchimento === 'completo' ? 'ok' : 'warn'}`} style={{ fontSize: '11px' }}>
                           {c.materiasPreenchidas}/29 mat · {c.mesesConduta}/11m
@@ -675,7 +698,30 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                     <tr key={c.re}>
                       <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
                       <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
-                      <td>{c.nome}</td>
+                      <td>
+                        <div>{c.nome}</div>
+                        {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
+                          <div style={{ marginTop: '3px' }}>
+                            <span
+                              title={`Faltam provas: ${c.provasPendentes.map(p => p.texto).join('; ')}`}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: '#fef3c7',
+                                border: '1px solid #f59e0b',
+                                color: '#92400e',
+                                fontSize: '10.5px',
+                                fontWeight: '700'
+                              }}
+                            >
+                              ⚠️ Falta: {c.provasPendentes.map(p => `${p.materiaNome} (${p.provas.join('/')})`).join(' · ')}
+                            </span>
+                          </div>
+                        )}
+                      </td>
                       <td className="num">{c.notaAdmin2Cfo || '—'}</td>
                       <td className="num">{c.nota1Cfo || '—'}</td>
                     </tr>
