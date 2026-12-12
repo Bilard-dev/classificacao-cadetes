@@ -5,7 +5,8 @@ import { gerarEspelhoPdf, gerarCodigoAutenticidade } from '../utils/gerarEspelho
 import {
   carregarDadosCadete,
   salvarDadosCadete,
-  registrarConferenciaOuDivergencia
+  registrarConferenciaOuDivergencia,
+  listarClassificacaoPreviaCompletos
 } from '../services/asp28Service';
 import { isSupabaseAtivo } from '../services/supabaseClient';
 import { formatarRe } from '../data/asp28Roster';
@@ -228,8 +229,14 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const [limparOpcoes, setLimparOpcoes] = useState({ intelectuais: true, conduta: true });
   const [confirmacaoLimpar, setConfirmacaoLimpar] = useState(false);
 
+  const [isClassificacaoModalOpen, setIsClassificacaoModalOpen] = useState(false);
+  const [classificacaoLoading, setClassificacaoLoading] = useState(false);
+  const [classificacaoData, setClassificacaoData] = useState({ lista: [], totalCompletos: 0, totalTurma: 198, remoto: false });
+  const [buscaClassificacao, setBuscaClassificacao] = useState('');
+
   const syncTimerRef = useRef(null);
   const observacaoInputRef = useRef(null);
+  const minhaPosicaoRowRef = useRef(null);
 
   const showFeedback = (msg, tipo = 'success') => {
     setFeedback({ msg, tipo });
@@ -310,6 +317,8 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     return MATERIAS_2CFO.filter(m => isMateriaIncompleta(m, notas)).length;
   }, [notas]);
 
+  const cadetePreencheuTudo = totalFaltamPreencher === 0 && mesesPreenchidosCount >= MESES_CONDUTA_QTD;
+
   const materiasComNotaCount = useMemo(() => {
     return MATERIAS_2CFO.filter(m => {
       const n = notas[m.id];
@@ -353,6 +362,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       }
     });
     const p2Val = countMat > 0 ? somaMf / countMat : 0.0;
+    const materiasCompletasCount = MATERIAS_2CFO.filter(m => !isMateriaIncompleta(m, notasObj)).length;
     const { mediaConduta: p1Val, mesesPreenchidosCount: mesesCondutaCount } = calcularP1Conduta(condutasArr);
     const media2CfoVal = (2 * p2Val + 1 * p1Val) / 3;
     const admNum = parseNota(notaAdminStr);
@@ -362,7 +372,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     return {
       qra: cadete.qra || '',
       nome: cadete.nome,
-      materiasPreenchidas: countMat,
+      materiasPreenchidas: materiasCompletasCount,
       mesesConduta: mesesCondutaCount,
       notaP2: p2Val.toFixed(3),
       notaP1: p1Val.toFixed(3),
@@ -581,6 +591,33 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     setIsPdfModalOpen(true);
   };
 
+  const handleAbrirClassificacaoPrevia = async () => {
+    setBuscaClassificacao('');
+    setIsClassificacaoModalOpen(true);
+
+    // Somente quem já preencheu todas as 29 matérias e os 11 meses de conduta acessa a lista
+    if (!cadetePreencheuTudo) {
+      setClassificacaoData({ lista: [], totalCompletos: 0, totalTurma: 198, remoto: false });
+      return;
+    }
+
+    setClassificacaoLoading(true);
+    try {
+      if (!isModoSimulacao) {
+        if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+        await salvarDadosCadete(cadeteRe, {
+          ...montarResumoParaSync(notas, condutas, notaAdminInput),
+          notas,
+          condutas
+        });
+      }
+      const res = await listarClassificacaoPreviaCompletos();
+      setClassificacaoData(res);
+    } finally {
+      setClassificacaoLoading(false);
+    }
+  };
+
   // Gerar Documento Comprobatório (PDF)
   const handleGerarPdf = async (acao = 'download') => {
     const motivoBloqueio = getBloqueioPdfDivergencia();
@@ -786,6 +823,26 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           <span className="pill" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8', fontWeight: '700' }}>
             2º CFO · Aspirantes 2028
           </span>
+          <button
+            type="button"
+            className="ds-btn"
+            onClick={handleAbrirClassificacaoPrevia}
+            style={{
+              borderRadius: '999px',
+              padding: '7px 14px',
+              fontWeight: '700',
+              fontSize: '12.5px',
+              background: cadetePreencheuTudo
+                ? 'linear-gradient(135deg, #f59e0b, #d97706)'
+                : '#f8fafc',
+              borderColor: cadetePreencheuTudo ? '#d97706' : '#cbd5e1',
+              color: cadetePreencheuTudo ? '#ffffff' : '#475569',
+              boxShadow: cadetePreencheuTudo ? '0 3px 10px rgba(217, 119, 6, 0.25)' : 'none'
+            }}
+            title={cadetePreencheuTudo ? 'Ver Classificação Prévia dos cadetes completos' : 'Preencha todas as 29 matérias e os 11 meses de Conduta para liberar'}
+          >
+            🏆 Classificação Prévia {!cadetePreencheuTudo && '🔒'}
+          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -1726,6 +1783,239 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               >
                 {ICONS.trash} Confirmar e Apagar
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CLASSIFICAÇÃO PRÉVIA (RESTRITA A QUEM COMPLETOU TUDO) */}
+      {isClassificacaoModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsClassificacaoModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '880px', width: '95vw' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header" style={{ background: 'linear-gradient(135deg, #0b2447, #0e3568)', color: '#fff', borderBottom: 'none' }}>
+              <div>
+                <h3 style={{ margin: 0, color: '#fff' }}>🏆 Classificação Prévia · 2º CFO (Aspirantes 2028)</h3>
+                <small style={{ color: 'rgba(255,255,255,0.85)' }}>
+                  Exibe apenas cadetes que já preencheram 100% das notas (29/29 matérias + 11 meses de Conduta)
+                </small>
+              </div>
+              <button className="link" style={{ color: '#fff' }} onClick={() => setIsClassificacaoModalOpen(false)}>{ICONS.close}</button>
+            </div>
+
+            <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
+              {!cadetePreencheuTudo ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '8px 0' }}>
+                  <div style={{
+                    padding: '16px',
+                    borderRadius: '14px',
+                    background: '#fffbeb',
+                    border: '1.5px solid #fcd34d',
+                    color: '#92400e',
+                    fontSize: '13.5px',
+                    lineHeight: '1.5'
+                  }}>
+                    <strong>🔒 Acesso bloqueado no momento</strong>
+                    <div style={{ marginTop: '6px' }}>
+                      Somente quem já preencheu <strong>todas as 29 matérias</strong> e <strong>todos os 11 meses de Conduta (Jan–Nov)</strong> pode visualizar a Classificação Prévia e entrar no ranking.
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+                    <div style={{
+                      padding: '12px 14px',
+                      borderRadius: '12px',
+                      border: `1.5px solid ${totalFaltamPreencher === 0 ? '#86efac' : '#fca5a5'}`,
+                      background: totalFaltamPreencher === 0 ? '#ecfdf5' : '#fef2f2'
+                    }}>
+                      <div style={{ fontSize: '11.5px', fontWeight: '700', color: totalFaltamPreencher === 0 ? '#047857' : '#b91c1c' }}>
+                        {totalFaltamPreencher === 0 ? '✓ MATÉRIAS COMPLETAS' : '⏳ FALTAM MATÉRIAS'}
+                      </div>
+                      <div className="num" style={{ fontSize: '20px', fontWeight: '800', marginTop: '4px' }}>
+                        {29 - totalFaltamPreencher} / 29 preenchidas
+                      </div>
+                    </div>
+
+                    <div style={{
+                      padding: '12px 14px',
+                      borderRadius: '12px',
+                      border: `1.5px solid ${mesesPreenchidosCount >= 11 ? '#86efac' : '#fca5a5'}`,
+                      background: mesesPreenchidosCount >= 11 ? '#ecfdf5' : '#fef2f2'
+                    }}>
+                      <div style={{ fontSize: '11.5px', fontWeight: '700', color: mesesPreenchidosCount >= 11 ? '#047857' : '#b91c1c' }}>
+                        {mesesPreenchidosCount >= 11 ? '✓ CONDUTA COMPLETA' : '⏳ FALTA CONDUTA (JAN–NOV)'}
+                      </div>
+                      <div className="num" style={{ fontSize: '20px', fontWeight: '800', marginTop: '4px' }}>
+                        {mesesPreenchidosCount} / 11 meses
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '4px' }}>
+                    {totalFaltamPreencher > 0 && (
+                      <button
+                        type="button"
+                        className="ds-btn success"
+                        onClick={() => {
+                          setIsClassificacaoModalOpen(false);
+                          setSgeEtapa('colar');
+                          setSgeTexto('');
+                          setSgeResultado(null);
+                          setIsSgeModalOpen(true);
+                        }}
+                      >
+                        📥 Importar do SGE
+                      </button>
+                    )}
+                    {mesesPreenchidosCount < 11 && (
+                      <button
+                        type="button"
+                        className="ds-btn primary"
+                        onClick={() => {
+                          setIsClassificacaoModalOpen(false);
+                          setIsCondutaModalOpen(true);
+                        }}
+                      >
+                        {ICONS.edit} Lançar Conduta (P1)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : classificacaoLoading ? (
+                <div style={{ padding: '36px', textAlign: 'center', color: 'var(--muted)', fontSize: '13.5px' }}>
+                  Carregando Classificação Prévia dos cadetes completos...
+                </div>
+              ) : (
+                (() => {
+                  const meuItem = classificacaoData.lista.find(c => c.re === cadeteRe);
+                  const filtrados = classificacaoData.lista.filter(c => {
+                    if (!buscaClassificacao.trim()) return true;
+                    const q = buscaClassificacao.toLowerCase();
+                    return (
+                      String(c.nome || '').toLowerCase().includes(q) ||
+                      String(c.qra || '').toLowerCase().includes(q) ||
+                      String(c.re || '').toLowerCase().includes(q)
+                    );
+                  });
+
+                  return (
+                    <>
+                      {meuItem && (
+                        <div style={{
+                          padding: '12px 16px',
+                          borderRadius: '14px',
+                          background: 'linear-gradient(135deg, #eff6ff, #eef2ff)',
+                          border: '1.5px solid #93c5fd',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '12px',
+                          flexWrap: 'wrap'
+                        }}>
+                          <div>
+                            <div style={{ fontSize: '11px', fontWeight: '800', color: '#1d4ed8', textTransform: 'uppercase' }}>
+                              Sua Posição na Classificação Prévia
+                            </div>
+                            <div style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a', marginTop: '2px' }}>
+                              <span className="num" style={{ color: '#1d4ed8' }}>{meuItem.posPrevia}º lugar</span>{' '}
+                              <span style={{ fontSize: '13px', fontWeight: '600', color: '#475569' }}>
+                                de {classificacaoData.totalCompletos} cadete{classificacaoData.totalCompletos === 1 ? '' : 's'} completo{classificacaoData.totalCompletos === 1 ? '' : 's'}
+                              </span>
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                            <div style={{ textAlign: 'center' }}>
+                              <div style={{ fontSize: '10px', fontWeight: '700', color: 'var(--muted)' }}>P2 (INTELECT.)</div>
+                              <div className="num" style={{ fontSize: '15px', fontWeight: '800' }}>{formatMil(meuItem.p2)}</div>
+                            </div>
+                            <div style={{ textAlign: 'center' }}>
+                              <div style={{ fontSize: '10px', fontWeight: '700', color: 'var(--muted)' }}>P1 (CONDUTA)</div>
+                              <div className="num" style={{ fontSize: '15px', fontWeight: '800' }}>{formatMil(meuItem.p1)}</div>
+                            </div>
+                            <div style={{ textAlign: 'center' }}>
+                              <div style={{ fontSize: '10px', fontWeight: '700', color: '#1d4ed8' }}>MÉDIA 2º CFO</div>
+                              <div className="num" style={{ fontSize: '17px', fontWeight: '900', color: '#1d4ed8' }}>{formatMil(meuItem.media2Cfo)}</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <input
+                          type="text"
+                          className="ds-input"
+                          placeholder="Buscar por RE, QRA ou Nome..."
+                          value={buscaClassificacao}
+                          onChange={e => setBuscaClassificacao(e.target.value)}
+                          style={{ flex: 1, minWidth: '210px' }}
+                        />
+                        {meuItem && (
+                          <button
+                            type="button"
+                            className="ds-btn primary"
+                            onClick={() => {
+                              setBuscaClassificacao('');
+                              setTimeout(() => minhaPosicaoRowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+                            }}
+                            style={{ fontSize: '12px', fontWeight: '700' }}
+                          >
+                            📍 Localizar Minha Posição
+                          </button>
+                        )}
+                      </div>
+
+                      <div style={{ overflowX: 'auto', maxHeight: '42vh', border: '1px solid var(--line)', borderRadius: '12px' }}>
+                        {filtrados.length === 0 ? (
+                          <div style={{ padding: '28px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
+                            Nenhum cadete encontrado com esse filtro.
+                          </div>
+                        ) : (
+                          <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+                            <thead>
+                              <tr>
+                                <th>Pos.</th>
+                                <th>RE</th>
+                                <th>QRA</th>
+                                <th>Nome Completo</th>
+                                <th>P2 (Intelect.)</th>
+                                <th>P1 (Conduta)</th>
+                                <th>Média 2º CFO</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {filtrados.map(c => {
+                                const isEu = c.re === cadeteRe;
+                                return (
+                                  <tr
+                                    key={c.re}
+                                    ref={isEu ? minhaPosicaoRowRef : undefined}
+                                    style={isEu ? { background: '#eff6ff', fontWeight: '700' } : undefined}
+                                  >
+                                    <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posPrevia}º</td>
+                                    <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                                    <td style={{ fontWeight: '700', color: 'var(--blue)' }}>
+                                      {c.qra || '—'} {isEu && <span className="chip ok" style={{ fontSize: '10px', marginLeft: '4px' }}>Você</span>}
+                                    </td>
+                                    <td>{c.nome}</td>
+                                    <td className="num">{formatMil(c.p2)}</td>
+                                    <td className="num">{formatMil(c.p1)}</td>
+                                    <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>
+                                      {formatMil(c.media2Cfo)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()
+              )}
+            </div>
+
+            <div className="modal-footer">
+              <button type="button" className="ds-btn" onClick={() => setIsClassificacaoModalOpen(false)}>Fechar</button>
             </div>
           </div>
         </div>

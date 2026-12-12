@@ -539,3 +539,24 @@ export async function listarRankingProvisorioAdmin() {
     remoto
   };
 }
+
+/**
+ * Classificação Prévia pública (restrita a cadetes que completaram 29/29 matérias e 11/11 meses de Conduta).
+ * Retorna apenas notas finais (P2, P1 e Média 2º CFO), sem notas individuais de disciplinas.
+ */
+export async function listarClassificacaoPreviaCompletos() {
+  const { ranking, resumo, remoto } = await listarRankingProvisorioAdmin();
+  const lista = ranking
+    .filter(c => c.situacaoPreenchimento === 'completo' && c.media2Cfo !== null)
+    .map((c, idx) => ({
+      ...c,
+      posPrevia: idx + 1
+    }));
+
+  return {
+    lista,
+    totalCompletos: lista.length,
+    totalTurma: resumo.totalTurma,
+    remoto
+  };
+}
