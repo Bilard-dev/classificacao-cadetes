@@ -13,6 +13,65 @@ function formatMil(v) {
   return Number(v).toFixed(3).replace('.', ',');
 }
 
+function formatarDataCurta(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function textoSituacaoCadete(c) {
+  if (c.situacaoPreenchimento === 'completo') return 'Terminou (Completo)';
+  if (c.situacaoPreenchimento === 'parcial') return `Preenchendo (${c.materiasPreenchidas}/29 mat · ${c.mesesConduta}/11m P1)`;
+  if (c.situacaoPreenchimento === 'acessou_sem_notas') return 'Acessou, s/ notas';
+  return 'Nunca acessou';
+}
+
+function renderBadgeSituacao(c) {
+  if (c.situacaoPreenchimento === 'completo') {
+    return (
+      <span className="chip ok" style={{ fontSize: '11px' }}>
+        ✓ Terminou
+      </span>
+    );
+  }
+  if (c.situacaoPreenchimento === 'parcial') {
+    return (
+      <span className="chip warn" style={{ fontSize: '11px' }}>
+        📝 Preenchendo (falta terminar)
+      </span>
+    );
+  }
+  if (c.situacaoPreenchimento === 'acessou_sem_notas') {
+    return (
+      <span
+        className="chip"
+        style={{
+          fontSize: '11px',
+          background: '#eff6ff',
+          borderColor: '#bfdbfe',
+          color: '#1d4ed8'
+        }}
+      >
+        👀 Acessou s/ notas
+      </span>
+    );
+  }
+  return (
+    <span
+      className="chip"
+      style={{
+        fontSize: '11px',
+        background: '#fef2f2',
+        borderColor: '#fecaca',
+        color: '#b91c1c'
+      }}
+    >
+      🚫 Nunca acessou
+    </span>
+  );
+}
+
 function parseListaTexto(texto) {
   if (!texto || !texto.trim()) return [];
   const linhas = texto.replace(/\r\n/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
@@ -79,17 +138,29 @@ function parseListaTexto(texto) {
 }
 
 export default function AdminAsp28Panel({ onSairAdmin }) {
-  const [abaAdmin, setAbaAdmin] = useState('ranking'); // 'ranking' | 'faltam' | 'divergencias' | 'base'
+  const [abaAdmin, setAbaAdmin] = useState('ranking'); // 'ranking' | 'faltam' | 'acessos' | 'divergencias' | 'base'
   const [rankingData, setRankingData] = useState({
     ranking: [],
     pendentes: [],
     todos: [],
-    resumo: { totalTurma: 197, completos: 0, parciais: 0, naoIniciaram: 197, comAlgumLancamento: 0, faltamCompletar: 197 }
+    resumo: {
+      totalTurma: 197,
+      completos: 0,
+      parciais: 0,
+      acessaramSemNotas: 0,
+      nuncaAcessaram: 197,
+      jaAcessou: 0,
+      naoIniciaram: 197,
+      comAlgumLancamento: 0,
+      faltamCompletar: 197
+    }
   });
-  const [filtroRanking, setFiltroRanking] = useState('todos'); // 'todos' | 'completos'
-  const [filtroFaltam, setFiltroFaltam] = useState('todos'); // 'todos' | 'nao_iniciou' | 'parcial'
+  const [filtroRanking, setFiltroRanking] = useState('todos'); // 'todos' | 'completos' | 'parcial'
+  const [filtroFaltam, setFiltroFaltam] = useState('todos'); // 'todos' | 'parcial' | 'acessou_sem_notas' | 'nunca_acessou'
+  const [filtroAcessos, setFiltroAcessos] = useState('todos'); // 'todos' | 'acessaram' | 'nunca_acessou' | 'parcial' | 'completos'
   const [buscaRanking, setBuscaRanking] = useState('');
   const [buscaFaltam, setBuscaFaltam] = useState('');
+  const [buscaAcessos, setBuscaAcessos] = useState('');
 
   const [textoImportacao, setTextoImportacao] = useState('');
   const [roster, setRoster] = useState(() => obterRosterLocal());
@@ -128,6 +199,8 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     let base = rankingData.ranking || [];
     if (filtroRanking === 'completos') {
       base = base.filter(c => c.situacaoPreenchimento === 'completo');
+    } else if (filtroRanking === 'parcial') {
+      base = base.filter(c => c.situacaoPreenchimento === 'parcial');
     }
     if (buscaRanking.trim()) {
       const b = buscaRanking.toLowerCase();
@@ -142,10 +215,12 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
 
   const pendentesFiltrados = useMemo(() => {
     let base = rankingData.pendentes || [];
-    if (filtroFaltam === 'nao_iniciou') {
-      base = base.filter(c => c.situacaoPreenchimento === 'pendente');
-    } else if (filtroFaltam === 'parcial') {
+    if (filtroFaltam === 'parcial') {
       base = base.filter(c => c.situacaoPreenchimento === 'parcial');
+    } else if (filtroFaltam === 'acessou_sem_notas') {
+      base = base.filter(c => c.situacaoPreenchimento === 'acessou_sem_notas');
+    } else if (filtroFaltam === 'nunca_acessou') {
+      base = base.filter(c => c.situacaoPreenchimento === 'pendente');
     }
     if (buscaFaltam.trim()) {
       const b = buscaFaltam.toLowerCase();
@@ -158,24 +233,88 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     return base;
   }, [rankingData.pendentes, filtroFaltam, buscaFaltam]);
 
-  const handleCopiarListaFaltamWhatsApp = async () => {
-    const lista = pendentesFiltrados;
-    if (lista.length === 0) {
-      setStatusMsg({ tipo: 'success', msg: 'Todos os cadetes filtrados já completaram o preenchimento!' });
+  const acessosFiltrados = useMemo(() => {
+    const ordem = { parcial: 0, acessou_sem_notas: 1, pendente: 2, completo: 3 };
+    let base = [...(rankingData.todos || [])].sort((a, b) => {
+      const oa = ordem[a.situacaoPreenchimento] ?? 9;
+      const ob = ordem[b.situacaoPreenchimento] ?? 9;
+      if (oa !== ob) return oa - ob;
+      return (a.qra || a.nome).localeCompare(b.qra || b.nome);
+    });
+    if (filtroAcessos === 'acessaram') {
+      base = base.filter(c => c.jaAcessou);
+    } else if (filtroAcessos === 'nunca_acessou') {
+      base = base.filter(c => !c.jaAcessou);
+    } else if (filtroAcessos === 'parcial') {
+      base = base.filter(c => c.situacaoPreenchimento === 'parcial');
+    } else if (filtroAcessos === 'completos') {
+      base = base.filter(c => c.situacaoPreenchimento === 'completo');
+    }
+    if (buscaAcessos.trim()) {
+      const b = buscaAcessos.toLowerCase();
+      base = base.filter(c =>
+        String(c.nome).toLowerCase().includes(b) ||
+        String(c.qra).toLowerCase().includes(b) ||
+        String(c.re).toLowerCase().includes(b)
+      );
+    }
+    return base;
+  }, [rankingData.todos, filtroAcessos, buscaAcessos]);
+
+  const handleCopiarListaWhatsApp = async (listaAlvo, tituloLista) => {
+    if (!listaAlvo || listaAlvo.length === 0) {
+      setStatusMsg({ tipo: 'success', msg: 'Nenhum cadete neste filtro para copiar!' });
       return;
     }
-    const linhas = lista.map((c, i) => {
-      const statusTxt = c.situacaoPreenchimento === 'parcial'
-        ? `Parcial (${c.materiasPreenchidas}/29 mat · ${c.mesesConduta}/11m P1)`
-        : 'Não iniciou';
-      return `${i + 1}. ${c.qra || c.nome} (${c.re}) — ${statusTxt}`;
-    });
-    const textoFinal = `*PENDENTES DE PREENCHIMENTO — ASPIRANTES 2028 (${lista.length} cadetes):*\n\n${linhas.join('\n')}`;
+    const linhas = listaAlvo.map((c, i) => `${i + 1}. ${c.qra || c.nome} (${c.re}) — ${textoSituacaoCadete(c)}`);
+    const textoFinal = `*${tituloLista} (${listaAlvo.length} cadetes):*\n\n${linhas.join('\n')}`;
     try {
       await navigator.clipboard.writeText(textoFinal);
-      setStatusMsg({ tipo: 'success', msg: `✓ Lista com ${lista.length} cadetes pendentes copiada! Basta colar no WhatsApp da turma.` });
+      setStatusMsg({ tipo: 'success', msg: `✓ Lista com ${listaAlvo.length} cadete(s) copiada! Basta colar no WhatsApp.` });
     } catch {
       setStatusMsg({ tipo: 'error', msg: 'Não foi possível copiar automaticamente. Verifique permissão da área de transferência.' });
+    }
+  };
+
+  const handleCopiarListaFaltamWhatsApp = () => {
+    const titulos = {
+      todos: 'FALTAM TERMINAR — ASPIRANTES 2028',
+      parcial: 'PREENCHENDO (FALTA TERMINAR) — ASPIRANTES 2028',
+      acessou_sem_notas: 'ACESSARAM SEM LANÇAR NOTAS — ASPIRANTES 2028',
+      nunca_acessou: 'NUNCA ACESSARAM O PORTAL — ASPIRANTES 2028'
+    };
+    return handleCopiarListaWhatsApp(pendentesFiltrados, titulos[filtroFaltam] || titulos.todos);
+  };
+
+  const handleExportarAcessosExcel = async () => {
+    try {
+      const ExcelJS = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const ws = workbook.addWorksheet('Acessos e Progresso Asp 28');
+      ws.addRow(['RE', 'QRA', 'Nome Completo', 'Acessou o Site?', 'Último Acesso', 'Matérias Completas (29)', 'Conduta P1 (11m)', 'Situação']);
+      acessosFiltrados.forEach(c => {
+        ws.addRow([
+          c.re,
+          c.qra || '—',
+          c.nome,
+          c.jaAcessou ? 'Sim' : 'Não',
+          formatarDataCurta(c.atualizadoEm),
+          c.materiasPreenchidas,
+          c.mesesConduta,
+          textoSituacaoCadete(c)
+        ]);
+      });
+      const buf = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `acessos_progresso_asp28_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMsg({ tipo: 'success', msg: '✓ Planilha de Acessos e Progresso exportada!' });
+    } catch {
+      setStatusMsg({ tipo: 'error', msg: 'Erro ao gerar planilha Excel.' });
     }
   };
 
@@ -206,15 +345,17 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       });
 
       const wsPend = workbook.addWorksheet('Quem Falta Preencher');
-      wsPend.addRow(['RE', 'QRA', 'Nome Completo', 'Matérias Preenchidas', 'Meses Conduta', 'Status']);
+      wsPend.addRow(['RE', 'QRA', 'Nome Completo', 'Acessou o Site?', 'Último Acesso', 'Matérias Preenchidas', 'Meses Conduta', 'Status']);
       (rankingData.pendentes || []).forEach(c => {
         wsPend.addRow([
           c.re,
           c.qra || '—',
           c.nome,
+          c.jaAcessou ? 'Sim' : 'Não',
+          formatarDataCurta(c.atualizadoEm),
           c.materiasPreenchidas,
           c.mesesConduta,
-          c.situacaoPreenchimento === 'parcial' ? 'Parcial' : 'Não iniciou'
+          textoSituacaoCadete(c)
         ]);
       });
 
@@ -371,32 +512,61 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         </div>
       )}
 
-      {/* KPIs DE PREENCHIMENTO DA TURMA */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
-        <div className="panel" style={{ padding: '14px 16px' }}>
+      {/* KPIs DE PREENCHIMENTO E ACESSOS DA TURMA */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '10px' }}>
+        <div className="panel" style={{ padding: '12px 14px' }}>
           <div className="label">Total Asp 28</div>
-          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: 'var(--ink)' }}>{resumo.totalTurma}</div>
-          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>Cadetes na lista oficial</small>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: 'var(--ink)' }}>{resumo.totalTurma}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11px' }}>Cadetes na turma</small>
         </div>
-        <div className="panel" style={{ padding: '14px 16px', borderColor: '#bbf7d0' }}>
-          <div className="label" style={{ color: '#047857' }}>Completos</div>
-          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#047857' }}>{resumo.completos}</div>
-          <small style={{ color: '#059669', fontSize: '11.5px' }}>29/29 matérias + 11m P1 (Jan–Nov)</small>
+        <div
+          className="panel"
+          style={{ padding: '12px 14px', borderColor: '#bbf7d0', cursor: 'pointer' }}
+          onClick={() => { setAbaAdmin('acessos'); setFiltroAcessos('acessaram'); }}
+          title="Ver quem já acessou o portal"
+        >
+          <div className="label" style={{ color: '#047857' }}>Já Acessaram</div>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: '#047857' }}>{resumo.jaAcessou}</div>
+          <small style={{ color: '#059669', fontSize: '11px' }}>{resumo.acessaramSemNotas} só entraram s/ notas</small>
         </div>
-        <div className="panel" style={{ padding: '14px 16px', borderColor: '#bfdbfe' }}>
-          <div className="label" style={{ color: '#1d4ed8' }}>Com Lançamentos</div>
-          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#1d4ed8' }}>{resumo.comAlgumLancamento}</div>
-          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>{resumo.parciais} parciais em andamento</small>
+        <div
+          className="panel"
+          style={{ padding: '12px 14px', borderColor: '#fecaca', cursor: 'pointer' }}
+          onClick={() => { setAbaAdmin('acessos'); setFiltroAcessos('nunca_acessou'); }}
+          title="Ver quem nunca acessou o portal"
+        >
+          <div className="label" style={{ color: '#b91c1c' }}>Nunca Acessaram</div>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: '#dc2626' }}>{resumo.nuncaAcessaram}</div>
+          <small style={{ color: '#b91c1c', fontSize: '11px' }}>Ainda não entraram no site</small>
         </div>
-        <div className="panel" style={{ padding: '14px 16px', borderColor: '#fde68a' }}>
-          <div className="label" style={{ color: '#b45309' }}>Faltam Completar</div>
-          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#b45309' }}>{resumo.faltamCompletar}</div>
-          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>{resumo.naoIniciaram} ainda não iniciaram</small>
+        <div
+          className="panel"
+          style={{ padding: '12px 14px', borderColor: '#86efac', cursor: 'pointer' }}
+          onClick={() => { setAbaAdmin('acessos'); setFiltroAcessos('completos'); }}
+          title="Ver quem já terminou tudo"
+        >
+          <div className="label" style={{ color: '#047857' }}>Terminaram</div>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: '#047857' }}>{resumo.completos}</div>
+          <small style={{ color: '#059669', fontSize: '11px' }}>29/29 matérias + 11m P1</small>
         </div>
-        <div className="panel" style={{ padding: '14px 16px', borderColor: totalDivergencias > 0 ? '#fecaca' : 'var(--line)' }}>
+        <div
+          className="panel"
+          style={{ padding: '12px 14px', borderColor: '#fde68a', cursor: 'pointer' }}
+          onClick={() => { setAbaAdmin('faltam'); setFiltroFaltam('parcial'); }}
+          title="Ver quem está preenchendo e falta terminar"
+        >
+          <div className="label" style={{ color: '#b45309' }}>Preenchendo</div>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: '#b45309' }}>{resumo.parciais}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11px' }}>{resumo.faltamCompletar} faltam terminar no total</small>
+        </div>
+        <div
+          className="panel"
+          style={{ padding: '12px 14px', borderColor: totalDivergencias > 0 ? '#fecaca' : 'var(--line)', cursor: 'pointer' }}
+          onClick={() => setAbaAdmin('divergencias')}
+        >
           <div className="label" style={{ color: totalDivergencias > 0 ? '#dc2626' : 'var(--muted)' }}>Divergências</div>
-          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: totalDivergencias > 0 ? '#dc2626' : 'var(--ink)' }}>{totalDivergencias}</div>
-          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>Apontadas contra a Admin</small>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: totalDivergencias > 0 ? '#dc2626' : 'var(--ink)' }}>{totalDivergencias}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11px' }}>Apontadas contra a Admin</small>
         </div>
       </div>
 
@@ -404,6 +574,9 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       <div className="tabs">
         <button className="tab" aria-selected={abaAdmin === 'ranking'} onClick={() => setAbaAdmin('ranking')}>
           🏆 Ranking Provisório ({rankingData.ranking.length})
+        </button>
+        <button className="tab" aria-selected={abaAdmin === 'acessos'} onClick={() => setAbaAdmin('acessos')}>
+          👁️ Acessos & Progresso ({rankingData.todos.length})
         </button>
         <button className="tab" aria-selected={abaAdmin === 'faltam'} onClick={() => setAbaAdmin('faltam')}>
           ⏳ Quem Falta ({resumo.faltamCompletar})
@@ -427,6 +600,9 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
               <button className="f" aria-pressed={filtroRanking === 'completos'} onClick={() => setFiltroRanking('completos')}>
                 ✓ Somente Completos ({resumo.completos})
               </button>
+              <button className="f" aria-pressed={filtroRanking === 'parcial'} onClick={() => setFiltroRanking('parcial')}>
+                📝 Preenchendo ({resumo.parciais})
+              </button>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
               <input
@@ -446,7 +622,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
           <div style={{ overflowX: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
             {rankingFiltrado.length === 0 ? (
               <div style={{ padding: '32px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
-                Nenhum cadete lançou notas ainda{filtroRanking === 'completos' ? ' com preenchimento completo (29/29 + 11m P1)' : ''}.
+                Nenhum cadete neste filtro{filtroRanking === 'completos' ? ' (29/29 + 11m P1)' : ''}.
               </div>
             ) : (
               <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
@@ -524,19 +700,99 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         </section>
       )}
 
-      {/* ABA 2: QUEM FALTA PREENCHER */}
+      {/* ABA 2: VISÃO COMPLETA DE ACESSOS & PROGRESSO (QUEM ACESSOU / NUNCA ACESSOU / PREENCHENDO / TERMINOU) */}
+      {abaAdmin === 'acessos' && (
+        <section className="panel">
+          <div className="row" style={{ marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button className="f" aria-pressed={filtroAcessos === 'todos'} onClick={() => setFiltroAcessos('todos')}>
+                Todos ({rankingData.todos.length})
+              </button>
+              <button className="f" aria-pressed={filtroAcessos === 'acessaram'} onClick={() => setFiltroAcessos('acessaram')}>
+                🟢 Já acessaram ({resumo.jaAcessou})
+              </button>
+              <button className="f" aria-pressed={filtroAcessos === 'nunca_acessou'} onClick={() => setFiltroAcessos('nunca_acessou')}>
+                🚫 Nunca acessaram ({resumo.nuncaAcessaram})
+              </button>
+              <button className="f" aria-pressed={filtroAcessos === 'parcial'} onClick={() => setFiltroAcessos('parcial')}>
+                📝 Preenchendo ({resumo.parciais})
+              </button>
+              <button className="f" aria-pressed={filtroAcessos === 'completos'} onClick={() => setFiltroAcessos('completos')}>
+                ✓ Terminaram ({resumo.completos})
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                className="ds-input"
+                placeholder="Buscar RE, QRA ou Nome..."
+                value={buscaAcessos}
+                onChange={e => setBuscaAcessos(e.target.value)}
+                style={{ width: '210px' }}
+              />
+              <button
+                type="button"
+                className="ds-btn success"
+                onClick={() => handleCopiarListaWhatsApp(acessosFiltrados, `STATUS DE ACESSOS (${filtroAcessos.toUpperCase()}) — ASPIRANTES 2028`)}
+              >
+                📋 Copiar Filtrados
+              </button>
+              <button type="button" className="ds-btn primary" onClick={handleExportarAcessosExcel}>
+                📊 Exportar (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <div style={{ maxHeight: '480px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+            <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+              <thead>
+                <tr>
+                  <th>RE</th>
+                  <th>QRA</th>
+                  <th>Nome Completo</th>
+                  <th>Acesso ao Site</th>
+                  <th>Matérias</th>
+                  <th>Conduta P1</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {acessosFiltrados.map(c => (
+                  <tr key={c.re}>
+                    <td className="num" style={{ fontWeight: '700', whiteSpace: 'nowrap' }}>{c.re}</td>
+                    <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
+                    <td>{c.nome}</td>
+                    <td className="num" style={{ fontSize: '11.5px', color: c.jaAcessou ? '#047857' : '#b91c1c', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                      {c.jaAcessou ? `✓ ${formatarDataCurta(c.atualizadoEm)}` : '✗ Nunca entrou'}
+                    </td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{c.materiasPreenchidas} / 29</td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{c.mesesConduta} / 11m</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{renderBadgeSituacao(c)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* ABA 3: QUEM FALTA TERMINAR */}
       {abaAdmin === 'faltam' && (
         <section className="panel">
           <div className="row" style={{ marginBottom: '14px' }}>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
               <button className="f" aria-pressed={filtroFaltam === 'todos'} onClick={() => setFiltroFaltam('todos')}>
-                Todos pendentes ({resumo.faltamCompletar})
-              </button>
-              <button className="f" aria-pressed={filtroFaltam === 'nao_iniciou'} onClick={() => setFiltroFaltam('nao_iniciou')}>
-                Não iniciaram ({resumo.naoIniciaram})
+                Todos que faltam ({resumo.faltamCompletar})
               </button>
               <button className="f" aria-pressed={filtroFaltam === 'parcial'} onClick={() => setFiltroFaltam('parcial')}>
-                Parciais ({resumo.parciais})
+                📝 Preenchendo / Falta terminar ({resumo.parciais})
+              </button>
+              <button className="f" aria-pressed={filtroFaltam === 'acessou_sem_notas'} onClick={() => setFiltroFaltam('acessou_sem_notas')}>
+                👀 Acessou s/ notas ({resumo.acessaramSemNotas})
+              </button>
+              <button className="f" aria-pressed={filtroFaltam === 'nunca_acessou'} onClick={() => setFiltroFaltam('nunca_acessou')}>
+                🚫 Nunca acessaram ({resumo.nuncaAcessaram})
               </button>
             </div>
 
@@ -562,6 +818,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                   <th>RE</th>
                   <th>QRA</th>
                   <th>Nome Completo</th>
+                  <th>Acesso</th>
                   <th>Matérias</th>
                   <th>Conduta P1</th>
                   <th>Situação</th>
@@ -570,16 +827,15 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
               <tbody>
                 {pendentesFiltrados.map(c => (
                   <tr key={c.re}>
-                    <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                    <td className="num" style={{ fontWeight: '700', whiteSpace: 'nowrap' }}>{c.re}</td>
                     <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
                     <td>{c.nome}</td>
-                    <td className="num">{c.materiasPreenchidas} / 29</td>
-                    <td className="num">{c.mesesConduta} / 11m</td>
-                    <td>
-                      <span className={`chip ${c.situacaoPreenchimento === 'parcial' ? 'warn' : ''}`} style={{ fontSize: '11px' }}>
-                        {c.situacaoPreenchimento === 'parcial' ? 'Parcial (incompleto)' : 'Não iniciou'}
-                      </span>
+                    <td className="num" style={{ fontSize: '11.5px', color: c.jaAcessou ? '#047857' : '#b91c1c', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                      {c.jaAcessou ? `✓ ${formatarDataCurta(c.atualizadoEm)}` : '✗ Nunca entrou'}
                     </td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{c.materiasPreenchidas} / 29</td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>{c.mesesConduta} / 11m</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{renderBadgeSituacao(c)}</td>
                   </tr>
                 ))}
               </tbody>

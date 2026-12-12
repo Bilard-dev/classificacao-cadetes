@@ -198,6 +198,67 @@ export async function carregarDadosCadete(re) {
 }
 
 /**
+ * Registra que o cadete acessou o portal (mesmo antes de preencher qualquer nota),
+ * permitindo ao Admin diferenciar quem já acessou de quem nunca acessou.
+ */
+export async function registrarAcessoCadete(re, { qra = '', nome = '', apenasTocar = false } = {}) {
+  const reFormatado = formatarRe(re);
+  if (!reFormatado) return { sucesso: false };
+  const nowIso = new Date().toISOString();
+
+  try {
+    const resumoAtualRaw = localStorage.getItem(cadeteKey(re, 'resumo'));
+    const resumoAtual = resumoAtualRaw ? JSON.parse(resumoAtualRaw) : {};
+    localStorage.setItem(
+      cadeteKey(re, 'resumo'),
+      JSON.stringify({
+        ...resumoAtual,
+        re: reFormatado,
+        ...(qra ? { qra } : {}),
+        ...(nome ? { nome_completo: nome } : {}),
+        acessou: true,
+        atualizado_em: nowIso
+      })
+    );
+  } catch (e) {}
+
+  if (!isSupabaseAtivo()) {
+    return { sucesso: true, remoto: false };
+  }
+
+  try {
+    if (apenasTocar) {
+      const { error } = await supabase
+        .from('notas_cadete_2cfo')
+        .update({
+          ...(qra ? { qra } : {}),
+          ...(nome ? { nome_completo: nome } : {}),
+          atualizado_em: nowIso
+        })
+        .eq('re', reFormatado);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase
+        .from('notas_cadete_2cfo')
+        .upsert(
+          {
+            re: reFormatado,
+            ...(qra ? { qra } : {}),
+            ...(nome ? { nome_completo: nome } : {}),
+            atualizado_em: nowIso
+          },
+          { onConflict: 're' }
+        );
+      if (error) throw error;
+    }
+    return { sucesso: true, remoto: true };
+  } catch (e) {
+    console.warn('[Asp28Service] Aviso ao registrar acesso do cadete:', e.message);
+    return { sucesso: false, remoto: false, erro: e.message || String(e) };
+  }
+}
+
+/**
  * Persiste o estado acadêmico do cadete (localStorage imediato + upsert Supabase).
  */
 export async function salvarDadosCadete(re, dados = {}) {
@@ -476,25 +537,42 @@ export async function listarRankingProvisorioAdmin() {
     }
   }
 
-  // 3. Consolidar todos os 198 cadetes com status de preenchimento e notas finais
+  // 3. Consolidar todos os cadetes com status de acesso, preenchimento e notas finais
   const todos = [];
   mapaRoster.forEach((cad, key) => {
     const res = mapaResumos.get(key);
+    const jaAcessou = Boolean(res);
     const matPreenchidas = Number(res?.materias_preenchidas || 0);
     const mesesConduta = Number(res?.meses_conduta || 0);
+    const notasDisc = res?.notas_disciplinas && typeof res.notas_disciplinas === 'object' ? res.notas_disciplinas : null;
+    const matIniciadas = notasDisc
+      ? Object.values(notasDisc).filter(obj =>
+          obj && typeof obj === 'object' && Object.entries(obj).some(([campo, val]) =>
+            campo === 'faltaJustificada' ? Boolean(val) : (val !== undefined && val !== null && String(val).trim() !== '')
+          )
+        ).length
+      : matPreenchidas;
+
     const p2 = res?.nota_calculada_p2 !== null && res?.nota_calculada_p2 !== undefined ? Number(res.nota_calculada_p2) : null;
     const p1 = res?.nota_calculada_p1 !== null && res?.nota_calculada_p1 !== undefined ? Number(res.nota_calculada_p1) : null;
     const media2Cfo = res?.nota_calculada_2cfo !== null && res?.nota_calculada_2cfo !== undefined ? Number(res.nota_calculada_2cfo) : null;
-    const notaAdmin = res?.nota_admin_informada !== null && res?.nota_admin_informada !== undefined
+    const temNotaAdminInformada = res?.nota_admin_informada !== null && res?.nota_admin_informada !== undefined;
+    const notaAdmin = temNotaAdminInformada
       ? Number(res.nota_admin_informada)
       : parseNotaNum(cad.notaAdmin2Cfo);
     const dif = notaAdmin !== null && media2Cfo !== null ? (notaAdmin - media2Cfo) : null;
 
-    const temLancamento = matPreenchidas > 0 || mesesConduta > 0;
+    const temLancamento = matPreenchidas > 0 || matIniciadas > 0 || mesesConduta > 0 || temNotaAdminInformada;
     const completo = matPreenchidas >= 29 && mesesConduta >= 11;
-    const situacaoPreenchimento = completo ? 'completo' : (temLancamento ? 'parcial' : 'pendente');
-    const provasPendentes = res?.notas_disciplinas
-      ? extrairPendenciasProvasDeNotas(res.notas_disciplinas)
+    const situacaoPreenchimento = completo
+      ? 'completo'
+      : temLancamento
+        ? 'parcial'
+        : jaAcessou
+          ? 'acessou_sem_notas'
+          : 'pendente';
+    const provasPendentes = notasDisc
+      ? extrairPendenciasProvasDeNotas(notasDisc)
       : (Array.isArray(res?.provas_pendentes) ? res.provas_pendentes : []);
 
     todos.push({
@@ -503,7 +581,9 @@ export async function listarRankingProvisorioAdmin() {
       nome: cad.nome || res?.nome_completo || '',
       pos1Cfo: cad.pos1Cfo ?? null,
       nota1Cfo: parseNotaNum(cad.nota1Cfo),
+      jaAcessou,
       materiasPreenchidas: matPreenchidas,
+      materiasIniciadas: Math.max(matPreenchidas, matIniciadas),
       mesesConduta,
       p2,
       p1,
@@ -519,7 +599,7 @@ export async function listarRankingProvisorioAdmin() {
 
   // Ranking ordenado pela Média Final do 2º CFO (decrescente)
   const ranking = todos
-    .filter(c => c.situacaoPreenchimento !== 'pendente' && c.media2Cfo !== null)
+    .filter(c => (c.situacaoPreenchimento === 'completo' || c.situacaoPreenchimento === 'parcial') && c.media2Cfo !== null)
     .sort((a, b) => {
       if (Math.abs((b.media2Cfo ?? -1) - (a.media2Cfo ?? -1)) > 0.0001) {
         return (b.media2Cfo ?? -1) - (a.media2Cfo ?? -1);
@@ -529,19 +609,22 @@ export async function listarRankingProvisorioAdmin() {
     })
     .map((c, idx) => ({ ...c, posProvisoria: idx + 1 }));
 
-  // Lista de quem ainda falta preencher (0/29 ou incompleto)
+  // Ordem de prioridade dos pendentes: parciais (preenchendo) -> acessou sem notas -> nunca acessou
+  const ordemPend = { parcial: 0, acessou_sem_notas: 1, pendente: 2 };
   const pendentes = todos
     .filter(c => c.situacaoPreenchimento !== 'completo')
     .sort((a, b) => {
-      if (a.situacaoPreenchimento !== b.situacaoPreenchimento) {
-        return a.situacaoPreenchimento === 'pendente' ? -1 : 1;
-      }
+      const oa = ordemPend[a.situacaoPreenchimento] ?? 9;
+      const ob = ordemPend[b.situacaoPreenchimento] ?? 9;
+      if (oa !== ob) return oa - ob;
       return (a.qra || a.nome).localeCompare(b.qra || b.nome);
     });
 
   const completos = todos.filter(c => c.situacaoPreenchimento === 'completo').length;
   const parciais = todos.filter(c => c.situacaoPreenchimento === 'parcial').length;
-  const naoIniciaram = todos.filter(c => c.situacaoPreenchimento === 'pendente').length;
+  const acessaramSemNotas = todos.filter(c => c.situacaoPreenchimento === 'acessou_sem_notas').length;
+  const nuncaAcessaram = todos.filter(c => c.situacaoPreenchimento === 'pendente').length;
+  const jaAcessouCount = completos + parciais + acessaramSemNotas;
 
   return {
     ranking,
@@ -551,9 +634,12 @@ export async function listarRankingProvisorioAdmin() {
       totalTurma: todos.length,
       completos,
       parciais,
-      naoIniciaram,
+      acessaramSemNotas,
+      nuncaAcessaram,
+      jaAcessou: jaAcessouCount,
+      naoIniciaram: acessaramSemNotas + nuncaAcessaram,
       comAlgumLancamento: completos + parciais,
-      faltamCompletar: parciais + naoIniciaram
+      faltamCompletar: parciais + acessaramSemNotas + nuncaAcessaram
     },
     remoto,
     erroRemoto

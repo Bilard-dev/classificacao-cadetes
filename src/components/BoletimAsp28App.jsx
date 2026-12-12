@@ -5,6 +5,7 @@ import { gerarEspelhoPdf, gerarCodigoAutenticidade } from '../utils/gerarEspelho
 import {
   carregarDadosCadete,
   salvarDadosCadete,
+  registrarAcessoCadete,
   registrarConferenciaOuDivergencia,
   listarClassificacaoPreviaCompletos
 } from '../services/asp28Service';
@@ -209,13 +210,13 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
       if (dados.erroRemoto) {
         setErroSyncNuvem(dados.erroRemoto);
-      } else if (isSupabaseAtivo() && !dados.remoto) {
-        // Se havia dados salvos só neste navegador antes da conexão/permissão da nuvem, envia automaticamente agora
+      } else {
         const temDadosLocais =
           Object.keys(notasIniciais).length > 0 ||
           condutasIniciais.some(v => String(v).trim() !== '') ||
           Boolean(dados.notaAdminManual);
-        if (temDadosLocais) {
+        if (isSupabaseAtivo() && !dados.remoto && temDadosLocais) {
+          // Se havia dados salvos só neste navegador antes da conexão/permissão da nuvem, envia automaticamente agora
           const resAuto = await salvarDadosCadete(cadeteRe, {
             ...montarResumoParaSync(notasIniciais, condutasIniciais, adminInicial),
             notas: notasIniciais,
@@ -224,6 +225,13 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
             ...(dados.ultimaSincronizacaoSge ? { ultimaSincronizacaoSge: dados.ultimaSincronizacaoSge } : {})
           });
           if (ativo) verificarResultadoSync(resAuto);
+        } else {
+          // Registra/atualiza acesso do cadete para visibilidade no painel Admin (mesmo antes de preencher notas)
+          await registrarAcessoCadete(cadeteRe, {
+            qra: cadete.qra || '',
+            nome: cadete.nome,
+            apenasTocar: Boolean(dados.remoto)
+          });
         }
       }
 
