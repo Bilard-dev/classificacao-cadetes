@@ -1059,7 +1059,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               </div>
             </div>
 
-            <div className={modoGrade ? 'grid' : 'list'} style={{ marginTop: '14px' }}>
+            <div className={modoGrade ? 'list' : 'list rows'} style={{ marginTop: '16px' }}>
               {materiasFiltradas.map(m => {
                 const n = notas[m.id] || {};
                 const ap = calcularAproveitamento(m, n);
@@ -1068,83 +1068,95 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 const isPratica = m.tipo === 'PRATICA_1VC';
                 const temVc2 = (m.tipo === '2VC' || isEF) && !isPratica;
                 const temVe1 = m.tipo === 'VC_VE';
+                const mostrarVf = ap.isVf || parseNota(n.vf) !== null;
+
+                const numCols = 1 + (temVc2 ? 1 : 0) + (temVe1 ? 1 : 0) + (mostrarVf ? 1 : 0) + 1;
 
                 return (
-                  <div key={m.id} className={`m-card ${ap.isVf ? 'vf' : ''}`}>
-                    <div className="m-top">
-                      <div>
-                        <div className="m-name">{m.nome}</div>
-                        <div className="m-meta">
-                          <span>{m.ch}h</span>
-                          <span>·</span>
-                          <span>{isEF ? 'Ed. Física (2 VCs)' : (isPratica ? 'Prática (1 VC)' : (temVc2 ? '2 VCs' : 'VC + VE'))}</span>
-                        </div>
-                      </div>
-                      <div className="m-right">
-                        <span className="m-mf num">{ap.mf !== null ? formatMil(ap.mf) : '—'}</span>
-                        <span className={`chip ${ap.isVf ? 'warn' : (ap.mf !== null ? 'ok' : '')}`} style={{ fontSize: '10.5px' }}>
-                          {ap.status === 'Aprovado por Isenção' ? 'Isento' : ap.status}
+                  <div key={m.id} className={`card ${ap.isVf ? 'fail' : 'ok'}`}>
+                    <div className="body">
+                      <h4 className="title">{m.nome}</h4>
+                      <div className="meta">
+                        <span className="chip">{m.ch}h</span>
+                        <span className="chip blue">
+                          {isEF ? 'Ed. Física (2 VCs)' : (isPratica ? 'Prática (1 VC)' : (temVc2 ? '2 VCs' : 'VC + VE'))}
+                        </span>
+                        <span className={`chip ${ap.isVf ? 'warn' : ''}`} style={!ap.isVf && ap.mf !== null ? { background: 'var(--green-soft)', color: 'var(--green)', borderColor: 'var(--green-line)' } : {}}>
+                          {ap.status === 'Aprovado por Isenção' ? '✓ Isento' : ap.status}
                         </span>
                       </div>
-                    </div>
 
-                    <div className="m-inputs">
-                      <label>
-                        <span>{isEF ? 'VC1 (1º Sem)' : 'VC1'}</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          placeholder="—"
-                          value={n.vc1 ?? ''}
-                          onChange={e => handleAtualizarNota(m.id, 'vc1', e.target.value)}
-                        />
-                      </label>
-
-                      {temVc2 && (
-                        <label>
-                          <span>{isEF ? 'VC2 (2º Sem)' : 'VC2'}</span>
+                      <div className="grades" style={{ '--n': numCols }}>
+                        <label className="g">
+                          <small>{isEF ? 'VC1 (1ºS)' : 'VC1'}</small>
                           <input
                             type="text"
                             inputMode="decimal"
                             placeholder="—"
-                            value={n.vc2 ?? ''}
-                            onChange={e => handleAtualizarNota(m.id, 'vc2', e.target.value)}
+                            value={n.vc1 ?? ''}
+                            onChange={e => handleAtualizarNota(m.id, 'vc1', e.target.value)}
                           />
                         </label>
-                      )}
 
-                      {temVe1 && (
-                        <label>
-                          <span>VE1</span>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="—"
-                            value={n.ve1 ?? ''}
-                            onChange={e => handleAtualizarNota(m.id, 've1', e.target.value)}
-                          />
-                        </label>
-                      )}
+                        {temVc2 && (
+                          <label className="g">
+                            <small>{isEF ? 'VC2 (2ºS)' : 'VC2'}</small>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="—"
+                              value={n.vc2 ?? ''}
+                              onChange={e => handleAtualizarNota(m.id, 'vc2', e.target.value)}
+                            />
+                          </label>
+                        )}
 
-                      {(ap.isVf || parseNota(n.vf) !== null) && (
-                        <label className="vf-box">
-                          <span>VF</span>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="—"
-                            value={n.vf ?? ''}
-                            onChange={e => handleAtualizarNota(m.id, 'vf', e.target.value)}
-                          />
-                        </label>
-                      )}
-                    </div>
+                        {temVe1 && (
+                          <label className="g">
+                            <small>VE1</small>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="—"
+                              value={n.ve1 ?? ''}
+                              onChange={e => handleAtualizarNota(m.id, 've1', e.target.value)}
+                            />
+                          </label>
+                        )}
 
-                    {meta && (
-                      <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--blue)', fontWeight: '600' }}>
-                        🎯 {meta.label}: <strong>{meta.valor > 10 ? 'Acima de 10,000' : formatMil(meta.valor)}</strong>
+                        {mostrarVf && (
+                          <label className="g vf">
+                            <small>VF</small>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="—"
+                              value={n.vf ?? ''}
+                              onChange={e => handleAtualizarNota(m.id, 'vf', e.target.value)}
+                            />
+                          </label>
+                        )}
+
+                        <div className="g mf">
+                          <small>MÉDIA</small>
+                          <b className="num">{ap.mf !== null ? formatMil(ap.mf) : '—'}</b>
+                        </div>
                       </div>
-                    )}
+                    </div>
+
+                    <div className="foot">
+                      <span className="l">
+                        {ap.isVf ? ICONS.warn : ICONS.ok}
+                        <span>
+                          {meta
+                            ? `${meta.label}: ${meta.valor > 10 ? '> 10,000' : formatMil(meta.valor)}`
+                            : (ap.mf !== null ? `Média Parcial (MM): ${formatMil(ap.mm)}` : 'Aguardando notas')}
+                        </span>
+                      </span>
+                      <span className="pill fin num">
+                        <i>MF</i> {ap.mf !== null ? formatMil(ap.mf) : '—'}
+                      </span>
+                    </div>
                   </div>
                 );
               })}
