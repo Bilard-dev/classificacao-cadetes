@@ -251,8 +251,9 @@ export async function gerarEspelhoPdf({
 
   const notaAdminNum = parseNum(auditoria?.notaAdmin);
   const notaCalcNum = parseNum(calculos.notaPeriodo);
-  const diffNum = notaAdminNum !== null && notaCalcNum !== null ? (notaCalcNum - notaAdminNum) : null;
+  const diffNum = notaAdminNum !== null && notaCalcNum !== null ? (notaAdminNum - notaCalcNum) : null;
   const isDivergente = diffNum !== null && Math.abs(diffNum) > 0.002;
+  const isAdmMenor = diffNum !== null && diffNum < -0.002;
 
   const kpis = [
     {
@@ -282,10 +283,10 @@ export async function gerarEspelhoPdf({
     {
       label: 'Nota Administração (2º CFO)',
       val: notaAdminNum !== null ? formatarMil(notaAdminNum) : 'Não informada',
-      desc: diffNum === null ? 'Aguardando valor' : (isDivergente ? `Dif: ${diffNum > 0 ? '+' : ''}${formatarMil(diffNum)}` : 'Confere (0,000)'),
-      bg: diffNum === null ? [248, 250, 252] : (isDivergente ? [254, 242, 242] : [236, 253, 245]),
-      border: diffNum === null ? [226, 232, 240] : (isDivergente ? [252, 165, 165] : [167, 243, 208]),
-      txt: diffNum === null ? [71, 85, 105] : (isDivergente ? [185, 28, 28] : [4, 120, 87])
+      desc: diffNum === null ? 'Aguardando valor' : (isDivergente ? `Adm: ${diffNum > 0 ? '+' : ''}${formatarMil(diffNum)}` : 'Confere (0,000)'),
+      bg: diffNum === null ? [248, 250, 252] : (isAdmMenor ? [254, 242, 242] : [236, 253, 245]),
+      border: diffNum === null ? [226, 232, 240] : (isAdmMenor ? [252, 165, 165] : [167, 243, 208]),
+      txt: diffNum === null ? [71, 85, 105] : (isAdmMenor ? [185, 28, 28] : [4, 120, 87])
     }
   ];
 
@@ -318,17 +319,17 @@ export async function gerarEspelhoPdf({
   if (opcoes.incluirAuditoria && (notaAdminNum !== null || auditoria?.justificativa)) {
     const boxY = 71;
     const boxH = auditoria?.justificativa ? 16 : 10;
-    doc.setFillColor(isDivergente ? 254 : 236, isDivergente ? 242 : 253, isDivergente ? 242 : 245);
-    doc.setDrawColor(isDivergente ? 220 : 5, isDivergente ? 38 : 150, isDivergente ? 38 : 105);
+    doc.setFillColor(isAdmMenor ? 254 : 236, isAdmMenor ? 242 : 253, isAdmMenor ? 242 : 245);
+    doc.setDrawColor(isAdmMenor ? 220 : 5, isAdmMenor ? 38 : 150, isAdmMenor ? 38 : 105);
     doc.setLineWidth(0.3);
     doc.roundedRect(marginX, boxY, contentWidth, boxH, 1.2, 1.2, 'FD');
 
     doc.setFontSize(7);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(isDivergente ? 153 : 4, isDivergente ? 27 : 120, isDivergente ? 27 : 87);
+    doc.setTextColor(isAdmMenor ? 153 : 4, isAdmMenor ? 27 : 120, isAdmMenor ? 27 : 87);
     const tituloAud = isDivergente
-      ? `DIVERGÊNCIA IDENTIFICADA NA CONFERÊNCIA DO 2º CFO: Calculado ${formatarMil(notaCalcNum)} × Administração ${formatarMil(notaAdminNum)} (Diferença: ${diffNum > 0 ? '+' : ''}${formatarMil(diffNum)})`
-      : `CONFERÊNCIA VALIDADA (2º CFO): Nota Calculada (${formatarMil(notaCalcNum)}) confere com a nota divulgada pela Administração (${formatarMil(notaAdminNum)}).`;
+      ? `DIVERGÊNCIA NA CONFERÊNCIA DO 2º CFO: Calculado ${formatarMil(notaCalcNum)} × Avaliação ${formatarMil(notaAdminNum)} (Adm ${diffNum > 0 ? '+' : ''}${formatarMil(diffNum)})`
+      : `CONFERÊNCIA VALIDADA (2º CFO): Nota Calculada (${formatarMil(notaCalcNum)}) confere com a nota divulgada pela Avaliação (${formatarMil(notaAdminNum)}).`;
     doc.text(tituloAud, marginX + 3, boxY + 5.8);
 
     if (auditoria?.justificativa) {

@@ -501,7 +501,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                         {c.notaAdmin !== null ? (
                           <span>
                             {formatMil(c.notaAdmin)}{' '}
-                            <strong style={{ color: Math.abs(c.diferenca || 0) > 0.002 ? '#dc2626' : '#059669' }}>
+                            <strong style={{ color: (c.diferenca || 0) < -0.002 ? '#dc2626' : '#059669' }}>
                               ({c.diferenca > 0 ? '+' : ''}{formatMil(c.diferenca)})
                             </strong>
                           </span>
@@ -625,8 +625,8 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                       <td style={{ fontWeight: '700' }}>{c.nome_completo}</td>
                       <td className="num">{c.nota_calculada_2cfo ?? '—'}</td>
                       <td className="num">{c.nota_admin_2cfo ?? '—'}</td>
-                      <td className="num" style={{ fontWeight: '700', color: c.status === 'divergencia' ? '#dc2626' : '#059669' }}>
-                        {c.diferenca ?? '—'}
+                      <td className="num" style={{ fontWeight: '700', color: Number(c.diferenca || 0) < -0.002 ? '#dc2626' : '#059669' }}>
+                        {c.diferenca !== null && c.diferenca !== undefined && Number(c.diferenca) > 0 ? `+${c.diferenca}` : (c.diferenca ?? '—')}
                       </td>
                       <td style={{ fontSize: '11.5px', color: 'var(--muted)' }}>{c.justificativa || '—'}</td>
                       <td>

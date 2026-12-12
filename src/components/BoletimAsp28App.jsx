@@ -273,7 +273,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         status: 'aguardando'
       };
     }
-    const diff = notaCalcNum - notaAdminNum;
+    const diff = notaAdminNum - notaCalcNum; // (+) Adm deu a mais (verde), (-) Adm deu a menos (vermelho)
     const isDivergente = Math.abs(diff) > 0.002;
     return {
       temNotaAdmin: true,
@@ -300,7 +300,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     const { mediaConduta: p1Val, mesesPreenchidosCount: mesesCondutaCount } = calcularP1Conduta(condutasArr);
     const media2CfoVal = (2 * p2Val + 1 * p1Val) / 3;
     const admNum = parseNota(notaAdminStr);
-    const difVal = admNum !== null ? media2CfoVal - admNum : null;
+    const difVal = admNum !== null ? admNum - media2CfoVal : null;
     const statusConf = admNum === null ? 'aguardando' : (Math.abs(difVal) > 0.002 ? 'divergencia' : 'conferido_ok');
 
     return {
@@ -1017,13 +1017,13 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               </div>
             </div>
 
-            {/* Card Direito: CONFERÊNCIA VS ADMINISTRAÇÃO + PDF COMPROBATÓRIO */}
-            <div className={`card ${auditoria.status === 'conferido_ok' ? 'green' : ''}`} style={{
-              '--c': auditoria.status === 'divergencia' ? '#dc2626' : (auditoria.status === 'conferido_ok' ? 'var(--green)' : 'var(--blue)'),
-              borderColor: auditoria.status === 'divergencia' ? '#fca5a5' : (auditoria.status === 'conferido_ok' ? '#86efac' : 'var(--line)'),
-              background: auditoria.status === 'divergencia'
+            {/* Card Direito: CONFERÊNCIA DA NOTA DIVULGADA PELA AVALIAÇÃO */}
+            <div className={`card ${auditoria.status === 'conferido_ok' || (auditoria.diferenca ?? 0) > 0.002 ? 'green' : ''}`} style={{
+              '--c': (auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? 'var(--green)' : 'var(--blue)'),
+              borderColor: (auditoria.diferenca ?? 0) < -0.002 ? '#fca5a5' : (auditoria.temNotaAdmin ? '#86efac' : 'var(--line)'),
+              background: (auditoria.diferenca ?? 0) < -0.002
                 ? 'linear-gradient(180deg, rgba(254, 242, 242, 0.75), #fff)'
-                : (auditoria.status === 'conferido_ok' ? 'linear-gradient(180deg, rgba(236, 253, 245, 0.75), #fff)' : 'var(--surface)')
+                : (auditoria.temNotaAdmin ? 'linear-gradient(180deg, rgba(236, 253, 245, 0.75), #fff)' : 'var(--surface)')
             }}>
               <div className="top">
                 <h2>Conferência da nota divulgada pela avaliação</h2>
@@ -1065,7 +1065,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 <div style={{
                   padding: '12px',
                   borderRadius: '12px',
-                  border: `1.5px solid ${auditoria.status === 'divergencia' ? '#dc2626' : (auditoria.status === 'conferido_ok' ? '#059669' : 'var(--line)')}`,
+                  border: `1.5px solid ${(auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? '#059669' : 'var(--line)')}`,
                   background: '#fff',
                   display: 'flex',
                   flexDirection: 'column',
@@ -1088,13 +1088,22 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                         Diferença: 0,000 pts
                       </small>
                     </>
+                  ) : auditoria.diferenca > 0.002 ? (
+                    <>
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+                        ✓ ADM DEU A MAIS
+                      </div>
+                      <small style={{ fontSize: '12px', fontWeight: '800', color: '#059669' }}>
+                        +{formatMil(auditoria.diferenca)} pts (tende a diminuir)
+                      </small>
+                    </>
                   ) : (
                     <>
-                      <div style={{ fontSize: '18px', fontWeight: '800', color: '#dc2626', marginTop: '4px' }}>
-                        ⚠️ DIVERGÊNCIA
+                      <div style={{ fontSize: '16px', fontWeight: '800', color: '#dc2626', marginTop: '4px' }}>
+                        ⚠️ ADM DEU A MENOS
                       </div>
                       <small style={{ fontSize: '12px', fontWeight: '800', color: '#b91c1c' }}>
-                        {auditoria.diferenca > 0 ? '+' : ''}{formatMil(auditoria.diferenca)} pts
+                        {formatMil(auditoria.diferenca)} pts (precisa aumentar)
                       </small>
                     </>
                   )}
