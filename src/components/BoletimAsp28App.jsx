@@ -1019,11 +1019,11 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
             {/* Card Direito: CONFERÊNCIA DA NOTA DIVULGADA PELA AVALIAÇÃO */}
             <div className={`card ${auditoria.status === 'conferido_ok' || (auditoria.diferenca ?? 0) > 0.002 ? 'green' : ''}`} style={{
-              '--c': (auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? 'var(--green)' : 'var(--blue)'),
-              borderColor: (auditoria.diferenca ?? 0) < -0.002 ? '#fca5a5' : (auditoria.temNotaAdmin ? '#86efac' : 'var(--line)'),
+              '--c': (auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? 'var(--green)' : '#d97706'),
+              borderColor: (auditoria.diferenca ?? 0) < -0.002 ? '#fca5a5' : (auditoria.temNotaAdmin ? '#86efac' : '#fbbf24'),
               background: (auditoria.diferenca ?? 0) < -0.002
                 ? 'linear-gradient(180deg, rgba(254, 242, 242, 0.75), #fff)'
-                : (auditoria.temNotaAdmin ? 'linear-gradient(180deg, rgba(236, 253, 245, 0.75), #fff)' : 'var(--surface)')
+                : (auditoria.temNotaAdmin ? 'linear-gradient(180deg, rgba(236, 253, 245, 0.75), #fff)' : 'linear-gradient(180deg, rgba(255, 251, 235, 0.85), #fff)')
             }}>
               <div className="top">
                 <h2>Conferência da nota divulgada pela avaliação</h2>
@@ -1035,9 +1035,14 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '12px' }}>
-                <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--track)', border: '1px solid var(--line)' }}>
-                  <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase' }}>
-                    Nota Divulgada pela avaliação
+                <div style={{
+                  padding: '12px',
+                  borderRadius: '12px',
+                  background: auditoria.temNotaAdmin ? 'var(--track)' : '#fffbeb',
+                  border: auditoria.temNotaAdmin ? '1px solid var(--line)' : '1.5px solid #f59e0b'
+                }}>
+                  <span style={{ fontSize: '10.5px', fontWeight: '800', color: auditoria.temNotaAdmin ? 'var(--muted)' : '#b45309', textTransform: 'uppercase' }}>
+                    Nota Divulgada pela avaliação {!auditoria.temNotaAdmin && '👆'}
                   </span>
                   <input
                     type="text"
@@ -1054,18 +1059,21 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                       textAlign: 'center',
                       height: '40px',
                       borderRadius: '10px',
-                      background: '#fff'
+                      background: '#fff',
+                      borderColor: auditoria.temNotaAdmin ? undefined : '#d97706'
                     }}
                   />
-                  <small style={{ display: 'block', marginTop: '4px', fontSize: '10.5px', color: 'var(--muted)' }}>
-                    {cadete.notaAdmin2Cfo ? 'Puxada da lista oficial' : 'Digite a nota que a Adm lançou'}
+                  <small style={{ display: 'block', marginTop: '4px', fontSize: '10.5px', fontWeight: auditoria.temNotaAdmin ? '500' : '700', color: auditoria.temNotaAdmin ? 'var(--muted)' : '#92400e' }}>
+                    {cadete.notaAdmin2Cfo
+                      ? 'Puxada da lista oficial'
+                      : (auditoria.temNotaAdmin ? 'Nota da avaliação informada' : 'Digite aqui a nota que saiu para você')}
                   </small>
                 </div>
 
                 <div style={{
                   padding: '12px',
                   borderRadius: '12px',
-                  border: `1.5px solid ${(auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? '#059669' : 'var(--line)')}`,
+                  border: `1.5px solid ${(auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? '#059669' : '#fcd34d')}`,
                   background: '#fff',
                   display: 'flex',
                   flexDirection: 'column',
@@ -1076,8 +1084,13 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                     Resultado da Conferência
                   </span>
                   {!auditoria.temNotaAdmin ? (
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--muted)', marginTop: '8px' }}>
-                      Informe a nota da Administração ao lado
+                    <div style={{ marginTop: '6px' }}>
+                      <div style={{ fontSize: '14px', fontWeight: '800', color: '#b45309' }}>
+                        ⏳ Aguardando você digitar
+                      </div>
+                      <small style={{ display: 'block', marginTop: '3px', fontSize: '11px', color: '#92400e', lineHeight: '1.35' }}>
+                        Coloque ao lado a nota divulgada pela avaliação para conferir!
+                      </small>
                     </div>
                   ) : auditoria.status === 'conferido_ok' ? (
                     <>
@@ -2037,6 +2050,20 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                               <div className="num" style={{ fontSize: '17px', fontWeight: '900', color: '#1d4ed8' }}>{formatMil(meuItem.media2Cfo)}</div>
                             </div>
                           </div>
+                        </div>
+                      )}
+
+                      {!auditoria.temNotaAdmin && (
+                        <div style={{
+                          padding: '10px 14px',
+                          borderRadius: '12px',
+                          background: '#fffbeb',
+                          border: '1px solid #fcd34d',
+                          color: '#92400e',
+                          fontSize: '12px',
+                          lineHeight: '1.45'
+                        }}>
+                          💡 <strong>Você já está no ranking!</strong> Lembre-se de preencher também a <strong>Nota Divulgada pela avaliação</strong> no card da página inicial para conferir se sua média oficial está correta.
                         </div>
                       )}
 

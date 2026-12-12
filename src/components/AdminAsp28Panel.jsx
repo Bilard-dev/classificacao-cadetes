@@ -505,7 +505,9 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                               ({c.diferenca > 0 ? '+' : ''}{formatMil(c.diferenca)})
                             </strong>
                           </span>
-                        ) : '—'}
+                        ) : (
+                          <span style={{ fontSize: '11px', color: '#b45309', fontWeight: '600' }}>Não informou</span>
+                        )}
                       </td>
                     </tr>
                   ))}
