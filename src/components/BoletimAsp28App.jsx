@@ -2144,7 +2144,6 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                     if (!buscaClassificacao.trim()) return true;
                     const q = buscaClassificacao.toLowerCase();
                     return (
-                      String(c.nome || '').toLowerCase().includes(q) ||
                       String(c.qra || '').toLowerCase().includes(q) ||
                       String(c.re || '').toLowerCase().includes(q)
                     );
@@ -2177,16 +2176,8 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                           </div>
                           <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
                             <div style={{ textAlign: 'center' }}>
-                              <div style={{ fontSize: '10px', fontWeight: '700', color: 'var(--muted)' }}>P2 (INTELECT.)</div>
-                              <div className="num" style={{ fontSize: '15px', fontWeight: '800' }}>{formatMil(meuItem.p2)}</div>
-                            </div>
-                            <div style={{ textAlign: 'center' }}>
-                              <div style={{ fontSize: '10px', fontWeight: '700', color: 'var(--muted)' }}>P1 (CONDUTA)</div>
-                              <div className="num" style={{ fontSize: '15px', fontWeight: '800' }}>{formatMil(meuItem.p1)}</div>
-                            </div>
-                            <div style={{ textAlign: 'center' }}>
                               <div style={{ fontSize: '10px', fontWeight: '700', color: '#1d4ed8' }}>MÉDIA 2º CFO</div>
-                              <div className="num" style={{ fontSize: '17px', fontWeight: '900', color: '#1d4ed8' }}>{formatMil(meuItem.media2Cfo)}</div>
+                              <div className="num" style={{ fontSize: '20px', fontWeight: '900', color: '#1d4ed8' }}>{formatMil(meuItem.media2Cfo)}</div>
                             </div>
                           </div>
                         </div>
@@ -2210,10 +2201,10 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                         <input
                           type="text"
                           className="ds-input"
-                          placeholder="Buscar por RE, QRA ou Nome..."
+                          placeholder="Buscar por RE ou QRA..."
                           value={buscaClassificacao}
                           onChange={e => setBuscaClassificacao(e.target.value)}
-                          style={{ flex: 1, minWidth: '210px' }}
+                          style={{ flex: 1, minWidth: '180px' }}
                         />
                         {meuItem && (
                           <button
@@ -2242,9 +2233,6 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                 <th>Pos.</th>
                                 <th>RE</th>
                                 <th>QRA</th>
-                                <th>Nome Completo</th>
-                                <th>P2 (Intelect.)</th>
-                                <th>P1 (Conduta)</th>
                                 <th>Média 2º CFO</th>
                               </tr>
                             </thead>
@@ -2260,10 +2248,9 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                     <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posPrevia}º</td>
                                     <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
                                     <td style={{ fontWeight: '700', color: 'var(--blue)' }}>
-                                      {c.qra || '—'} {isEu && <span className="chip ok" style={{ fontSize: '10px', marginLeft: '4px' }}>Você</span>}
-                                    </td>
-                                    <td>
-                                      <div>{c.nome}</div>
+                                      <div>
+                                        {c.qra || '—'} {isEu && <span className="chip ok" style={{ fontSize: '10px', marginLeft: '4px' }}>Você</span>}
+                                      </div>
                                       {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
                                         <div style={{ marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                                           <span
@@ -2286,8 +2273,6 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                         </div>
                                       )}
                                     </td>
-                                    <td className="num">{formatMil(c.p2)}</td>
-                                    <td className="num">{formatMil(c.p1)}</td>
                                     <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>
                                       {formatMil(c.media2Cfo)}
                                     </td>
