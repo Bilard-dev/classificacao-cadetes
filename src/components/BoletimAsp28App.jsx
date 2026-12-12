@@ -1639,9 +1639,18 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                       >
                         📋 Colar do Copiado (Ctrl+V)
                       </button>
-                      <span style={{ fontSize: '11.5px', color: '#475569' }}>
-                        Dica: se estiver no celular, selecione tudo na tela do SGE, toque em <strong>Copiar</strong> e depois em <strong>Colar</strong>.
-                      </span>
+                    </div>
+                    <div style={{
+                      marginTop: '8px',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      background: 'rgba(255, 255, 255, 0.8)',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '12px',
+                      color: '#334155',
+                      lineHeight: '1.45'
+                    }}>
+                      📱 <strong>Pelo celular:</strong> no <strong>SGE → Notas</strong>, <strong>segure o dedo em uma palavra fora da tabela</strong> (ex.: em <em>Polícia Militar</em>) → toque em <strong>Selecionar tudo</strong> (às vezes fica em <strong>⋮</strong>) → <strong>Copiar</strong> → volte aqui e toque em <strong>Colar do Copiado</strong>.
                     </div>
                   </div>
                   <textarea
