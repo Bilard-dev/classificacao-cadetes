@@ -229,6 +229,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const [confirmacaoLimpar, setConfirmacaoLimpar] = useState(false);
 
   const syncTimerRef = useRef(null);
+  const observacaoInputRef = useRef(null);
 
   const showFeedback = (msg, tipo = 'success') => {
     setFeedback({ msg, tipo });
@@ -402,6 +403,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
   const handleAtualizarNotaAdmin = (val) => {
     setNotaAdminInput(val);
+    setRegistroConferenciaStatus(null);
     if (!isModoSimulacao) {
       agendarSync(notas, condutas, val, { notaAdminManual: val });
     }
@@ -515,6 +517,11 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       showFeedback('Informe a nota divulgada pela Administração antes de registrar a conferência.', 'error');
       return;
     }
+    if (auditoria.status === 'divergencia' && !justificativa.trim()) {
+      showFeedback('Escreva nas observações o motivo da divergência (ex: não sei, nota de conduta ou alguma matéria).', 'error');
+      observacaoInputRef.current?.focus();
+      return;
+    }
     const codigo = gerarCodigoAutenticidade(cadeteRe);
     const res = await registrarConferenciaOuDivergencia({
       re: cadeteRe,
@@ -551,8 +558,40 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     );
   };
 
+  const getBloqueioPdfDivergencia = () => {
+    if (auditoria.status !== 'divergencia') return null;
+    if (!justificativa.trim()) {
+      return 'Para baixar o PDF em caso de divergência, escreva uma observação (ex: não sei, nota de conduta ou alguma matéria).';
+    }
+    if (registroConferenciaStatus?.status !== 'divergencia') {
+      return 'Clique primeiro em "📩 Registrar Divergência" antes de baixar ou imprimir o PDF.';
+    }
+    return null;
+  };
+
+  const handleAbrirModalPdf = () => {
+    const motivoBloqueio = getBloqueioPdfDivergencia();
+    if (motivoBloqueio) {
+      showFeedback(motivoBloqueio, 'error');
+      if (!justificativa.trim()) {
+        setTimeout(() => observacaoInputRef.current?.focus(), 60);
+      }
+      return;
+    }
+    setIsPdfModalOpen(true);
+  };
+
   // Gerar Documento Comprobatório (PDF)
   const handleGerarPdf = async (acao = 'download') => {
+    const motivoBloqueio = getBloqueioPdfDivergencia();
+    if (motivoBloqueio) {
+      setIsPdfModalOpen(false);
+      showFeedback(motivoBloqueio, 'error');
+      if (!justificativa.trim()) {
+        setTimeout(() => observacaoInputRef.current?.focus(), 60);
+      }
+      return;
+    }
     try {
       setPdfLoading(true);
       const codigo = registroConferenciaStatus?.codigo || gerarCodigoAutenticidade(cadeteRe);
@@ -1043,14 +1082,36 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
               {auditoria.status === 'divergencia' && (
                 <div style={{ marginBottom: '10px' }}>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '700', color: '#991b1b', marginBottom: '4px' }}>
+                    Observação da divergência (obrigatória para baixar o PDF): *
+                  </label>
                   <input
+                    ref={observacaoInputRef}
                     type="text"
                     className="ds-input"
-                    placeholder="Observação opcional (ex: nota de Conduta ou disciplina divergente)"
+                    placeholder="Ex: não sei, nota de conduta ou alguma matéria"
                     value={justificativa}
-                    onChange={e => setJustificativa(e.target.value)}
-                    style={{ width: '100%', fontSize: '12px', borderRadius: '10px' }}
+                    onChange={e => {
+                      setJustificativa(e.target.value);
+                      if (registroConferenciaStatus?.status === 'divergencia') {
+                        setRegistroConferenciaStatus(null);
+                      }
+                    }}
+                    style={{
+                      width: '100%',
+                      fontSize: '12.5px',
+                      borderRadius: '10px',
+                      borderColor: !justificativa.trim() ? '#f87171' : '#86efac',
+                      background: '#fff'
+                    }}
                   />
+                  {(!justificativa.trim() || registroConferenciaStatus?.status !== 'divergencia') && (
+                    <div style={{ marginTop: '6px', fontSize: '11px', color: '#b91c1c', fontWeight: '600' }}>
+                      {!justificativa.trim()
+                        ? '1) Escreva algo nas observações acima · 2) Clique em "Registrar Divergência" para liberar o PDF.'
+                        : '✓ Observação preenchida! Agora clique em "📩 Registrar Divergência" para liberar o PDF.'}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1068,7 +1129,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 <button
                   type="button"
                   className="ds-btn"
-                  onClick={() => setIsPdfModalOpen(true)}
+                  onClick={handleAbrirModalPdf}
                   style={{ fontWeight: '700', fontSize: '12px' }}
                   title="Imprimir ou personalizar opções do PDF"
                 >
@@ -1153,7 +1214,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 <button
                   type="button"
                   className="ds-btn"
-                  onClick={() => setIsPdfModalOpen(true)}
+                  onClick={handleAbrirModalPdf}
                   style={{ fontSize: '12px', fontWeight: '700', borderColor: 'var(--blue)', color: 'var(--blue)' }}
                 >
                   {ICONS.file} PDF Comprobatório
