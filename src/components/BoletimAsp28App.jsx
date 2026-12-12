@@ -731,8 +731,15 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   return (
     <div className="wrap">
       {/* CABEÇALHO DO CADETE ASP 2028 */}
-      <div className="top" style={{ marginBottom: '12px' }}>
-        <div className="who">
+      <div className="top" style={{
+        marginBottom: '12px',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: '10px',
+        flexWrap: 'wrap'
+      }}>
+        <div className="who" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span className="pill">
             {ICONS.user}
             <span><strong>{cadete.qra ? `${cadete.qra} · ` : ''}{cadete.nome}</strong> · RE {cadeteRe}</span>
@@ -740,60 +747,25 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           <span className="pill" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8', fontWeight: '700' }}>
             2º CFO · Aspirantes 2028
           </span>
-          <span className="pill" style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
-            {isSupabaseAtivo() ? '🟢 Nuvem Supabase ativa' : '🟡 Salvo no navegador'}
-          </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            className="pill"
-            onClick={() => {
-              setSgeEtapa('colar');
-              setSgeTexto('');
-              setSgeResultado(null);
-              setIsSgeModalOpen(true);
-            }}
-            style={{
-              cursor: 'pointer',
-              background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.08), rgba(16, 185, 129, 0.14))',
-              borderColor: '#059669',
-              color: '#047857',
-              fontWeight: '700'
-            }}
-          >
-            <span>📥</span>
-            <span>Importar do SGE</span>
-          </button>
-
-          {ultimaSyncSge && (
-            <span className="sge-sync-badge">✓ SGE: {formatarSgeData(ultimaSyncSge)}</span>
-          )}
-
-          <button
-            className={`pill ${isModoSimulacao ? 'active' : ''}`}
-            onClick={handleAlternarSimulacao}
-            style={{
-              cursor: 'pointer',
-              background: isModoSimulacao ? 'linear-gradient(135deg, #7c3aed, #4f46e5)' : undefined,
-              color: isModoSimulacao ? '#fff' : undefined,
-              borderColor: isModoSimulacao ? '#7c3aed' : undefined,
-              fontWeight: '700'
-            }}
-          >
-            <span>🔮</span>
-            <span>{isModoSimulacao ? 'Simulação ATIVA' : 'Modo Simulação'}</span>
-          </button>
-
-          <button
-            className="pill"
-            onClick={onLogout}
-            style={{ cursor: 'pointer', fontWeight: '700', color: '#475569' }}
-            title="Sair e consultar outro RE"
-          >
-            🚪 Trocar Cadete
-          </button>
-        </div>
+        <button
+          type="button"
+          className="ds-btn danger"
+          onClick={onLogout}
+          style={{
+            borderRadius: '999px',
+            padding: '7px 18px',
+            fontWeight: '700',
+            fontSize: '12.5px',
+            background: '#dc2626',
+            borderColor: '#b91c1c',
+            color: '#ffffff'
+          }}
+          title="Sair e consultar outro RE"
+        >
+          Sair
+        </button>
       </div>
 
       {feedback && (
