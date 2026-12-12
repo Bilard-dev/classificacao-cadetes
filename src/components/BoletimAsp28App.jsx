@@ -871,8 +871,8 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
             gap: '12px'
           }}>
             <div style={{ fontSize: '13.5px', color: '#0f172a', lineHeight: '1.45' }}>
-              <strong>Passo a passo rápido:</strong>{' '}
-              <span>1) Importe sua tabela do SGE</span> · <span>2) Lance sua Conduta (P1 · Jan–Nov)</span> · <span>3) Baixe seu PDF comprobatório</span>
+              <strong>Como fazer (bem simples):</strong>{' '}
+              <span>1) Entre no SGE → Notas, aperte <strong>Ctrl + A</strong> e <strong>Ctrl + C</strong> e cole em <strong>Importar do SGE</strong></span> · <span>2) Lance sua Conduta (Jan–Nov)</span> · <span>3) Baixe seu PDF</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', flexWrap: 'wrap', width: '100%' }}>
               <button
@@ -1573,7 +1573,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
             <div className="modal-header">
               <div>
                 <h3>📥 Importar Notas do SGE — 2º CFO (Asp 28)</h3>
-                <small style={{ color: 'var(--muted)' }}>Selecione a tabela de notas no SGE (Ctrl+A / Ctrl+C) e cole abaixo</small>
+                <small style={{ color: 'var(--muted)' }}>Não precisa selecionar linha por linha: copie a tela inteira do SGE e cole aqui</small>
               </div>
               <button className="link" onClick={() => setIsSgeModalOpen(false)}>{ICONS.close}</button>
             </div>
@@ -1581,10 +1581,65 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
             {sgeEtapa === 'colar' ? (
               <>
                 <div className="modal-body">
+                  <div style={{
+                    padding: '14px 16px',
+                    borderRadius: '14px',
+                    background: 'linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%)',
+                    border: '1.5px solid #93c5fd',
+                    color: '#0f172a',
+                    fontSize: '13px',
+                    lineHeight: '1.6'
+                  }}>
+                    <div style={{ fontWeight: '800', fontSize: '13.5px', color: '#0e3568', marginBottom: '8px' }}>
+                      Passo a passo fácil (leva 5 segundos):
+                    </div>
+                    <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <li>
+                        Entre no site do <strong>SGE</strong> e clique no menu <strong>Notas</strong> (onde aparece sua tabela).
+                      </li>
+                      <li>
+                        Com a tela de notas aberta, <strong>segure a tecla <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>Ctrl</kbd> e aperte <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>A</kbd></strong>{' '}
+                        <span style={{ color: '#475569' }}>(isso seleciona tudo na página automaticamente).</span>
+                      </li>
+                      <li>
+                        Depois, <strong>segure <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>Ctrl</kbd> e aperte <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>C</kbd></strong>{' '}
+                        <span style={{ color: '#475569' }}>(para copiar tudo).</span>
+                      </li>
+                      <li>
+                        Clique na caixa branca abaixo e <strong>segure <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>Ctrl</kbd> e aperte <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>V</kbd></strong>{' '}
+                        <span style={{ color: '#475569' }}>(ou use o botão de colar abaixo). Pode vir tudo junto, o sistema lê só as notas!</span>
+                      </li>
+                    </ol>
+                    <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        className="ds-btn success"
+                        onClick={async () => {
+                          try {
+                            const txt = await navigator.clipboard.readText();
+                            if (txt && txt.trim()) {
+                              setSgeTexto(txt);
+                              showFeedback('✓ Texto do SGE colado! Agora clique em "Analisar Notas do SGE".');
+                            } else {
+                              showFeedback('Área de transferência vazia. No SGE aperte Ctrl+A e depois Ctrl+C.', 'error');
+                            }
+                          } catch {
+                            showFeedback('Clique dentro da caixa branca abaixo e aperte Ctrl+V (ou toque e escolha Colar).', 'error');
+                          }
+                        }}
+                        style={{ fontSize: '12px', fontWeight: '700', padding: '7px 14px' }}
+                      >
+                        📋 Colar do Copiado (Ctrl+V)
+                      </button>
+                      <span style={{ fontSize: '11.5px', color: '#475569' }}>
+                        Dica: se estiver no celular, selecione tudo na tela do SGE, toque em <strong>Copiar</strong> e depois em <strong>Colar</strong>.
+                      </span>
+                    </div>
+                  </div>
                   <textarea
-                    rows={10}
+                    rows={8}
                     className="ds-input"
-                    placeholder="Cole aqui todas as linhas copiadas da tela de notas do SGE..."
+                    placeholder="Clique aqui e aperte Ctrl + V para colar tudo que você copiou do SGE..."
                     value={sgeTexto}
                     onChange={e => setSgeTexto(e.target.value)}
                     style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', padding: '12px' }}
