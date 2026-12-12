@@ -1062,7 +1062,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 : (auditoria.status === 'conferido_ok' ? 'linear-gradient(180deg, rgba(236, 253, 245, 0.75), #fff)' : 'var(--surface)')
             }}>
               <div className="top">
-                <h2>Conferência vs. Administração (2º CFO)</h2>
+                <h2>Conferência da nota divulgada pela avaliação</h2>
                 {cadete.nota1Cfo && (
                   <span className="tag" style={{ fontSize: '11.5px' }}>
                     1º CFO: {cadete.nota1Cfo}
@@ -1073,7 +1073,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '12px' }}>
                 <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--track)', border: '1px solid var(--line)' }}>
                   <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase' }}>
-                    Nota Divulgada pela Admin
+                    Nota Divulgada pela avaliação
                   </span>
                   <input
                     type="text"
