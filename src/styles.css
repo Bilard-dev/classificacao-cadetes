@@ -1020,12 +1020,15 @@ html {
       gap: 8px;
     }
     .modal-body {
-      padding: 22px;
+      padding: 20px;
       max-height: calc(85vh - 120px);
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
+    }
+    .modal-body > * {
+      flex-shrink: 0;
     }
     .modal-footer {
       padding: 14px 22px;

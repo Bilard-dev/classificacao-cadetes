@@ -1670,79 +1670,83 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
             {sgeEtapa === 'colar' ? (
               <>
-                <div className="modal-body">
-                  <div style={{
-                    padding: '14px 16px',
-                    borderRadius: '14px',
-                    background: 'linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%)',
-                    border: '1.5px solid #93c5fd',
-                    color: '#0f172a',
-                    fontSize: '13px',
-                    lineHeight: '1.6'
-                  }}>
-                    <div style={{ fontWeight: '800', fontSize: '13.5px', color: '#0e3568', marginBottom: '8px' }}>
-                      Passo a passo fácil (leva 5 segundos):
-                    </div>
-                    <ol style={{ margin: 0, paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <li>
-                        Entre no site do <strong>SGE</strong> e clique no menu <strong>Notas</strong> (onde aparece sua tabela).
-                      </li>
-                      <li>
-                        Com a tela de notas aberta, <strong>segure a tecla <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>Ctrl</kbd> e aperte <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>A</kbd></strong>{' '}
-                        <span style={{ color: '#475569' }}>(isso seleciona tudo na página automaticamente).</span>
-                      </li>
-                      <li>
-                        Depois, <strong>segure <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>Ctrl</kbd> e aperte <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>C</kbd></strong>{' '}
-                        <span style={{ color: '#475569' }}>(para copiar tudo).</span>
-                      </li>
-                      <li>
-                        Clique na caixa branca abaixo e <strong>segure <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>Ctrl</kbd> e aperte <kbd style={{ padding: '2px 6px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '5px', fontWeight: '800' }}>V</kbd></strong>{' '}
-                        <span style={{ color: '#475569' }}>(ou use o botão de colar abaixo). Pode vir tudo junto, o sistema lê só as notas!</span>
-                      </li>
-                    </ol>
-                    <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <div className="modal-body" style={{ padding: '16px 18px', gap: '12px' }}>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <button
+                      type="button"
+                      className="ds-btn success"
+                      onClick={async () => {
+                        try {
+                          const txt = await navigator.clipboard.readText();
+                          if (txt && txt.trim()) {
+                            setSgeTexto(txt);
+                            showFeedback('✓ Texto do SGE colado! Agora clique em "Analisar Notas do SGE".');
+                          } else {
+                            showFeedback('Área de transferência vazia. No SGE copie suas notas primeiro.', 'error');
+                          }
+                        } catch {
+                          showFeedback('Toque dentro da caixa branca abaixo e escolha Colar (ou aperte Ctrl+V).', 'error');
+                        }
+                      }}
+                      style={{ flex: 1, minWidth: '210px', justifyContent: 'center', fontSize: '13px', fontWeight: '800', padding: '10px 14px' }}
+                    >
+                      📋 Colar do Copiado (Ctrl+V)
+                    </button>
+                    {sgeTexto.trim() && (
                       <button
                         type="button"
-                        className="ds-btn success"
-                        onClick={async () => {
-                          try {
-                            const txt = await navigator.clipboard.readText();
-                            if (txt && txt.trim()) {
-                              setSgeTexto(txt);
-                              showFeedback('✓ Texto do SGE colado! Agora clique em "Analisar Notas do SGE".');
-                            } else {
-                              showFeedback('Área de transferência vazia. No SGE aperte Ctrl+A e depois Ctrl+C.', 'error');
-                            }
-                          } catch {
-                            showFeedback('Clique dentro da caixa branca abaixo e aperte Ctrl+V (ou toque e escolha Colar).', 'error');
-                          }
-                        }}
-                        style={{ fontSize: '12px', fontWeight: '700', padding: '7px 14px' }}
+                        className="ds-btn"
+                        onClick={() => setSgeTexto('')}
+                        style={{ fontSize: '12px', padding: '9px 12px' }}
                       >
-                        📋 Colar do Copiado (Ctrl+V)
+                        Limpar caixa
                       </button>
-                    </div>
-                    <div style={{
-                      marginTop: '8px',
-                      padding: '8px 10px',
-                      borderRadius: '8px',
-                      background: 'rgba(255, 255, 255, 0.8)',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '12px',
-                      color: '#334155',
-                      lineHeight: '1.45'
-                    }}>
-                      📱 <strong>Pelo celular:</strong> no <strong>SGE → Notas</strong>, <strong>segure o dedo em uma palavra fora da tabela</strong> (ex.: em <em>Polícia Militar</em>) → toque em <strong>Selecionar tudo</strong> (às vezes fica em <strong>⋮</strong>) → <strong>Copiar</strong> → volte aqui e toque em <strong>Colar do Copiado</strong>.
-                    </div>
+                    )}
                   </div>
+
                   <textarea
-                    rows={8}
+                    rows={7}
                     className="ds-input"
-                    placeholder="Clique aqui e aperte Ctrl + V para colar tudo que você copiou do SGE..."
+                    placeholder="Toque aqui dentro e cole tudo que você copiou do SGE (ou aperte Ctrl + V)..."
                     value={sgeTexto}
                     onChange={e => setSgeTexto(e.target.value)}
-                    style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', padding: '12px' }}
+                    style={{
+                      width: '100%',
+                      minHeight: '145px',
+                      fontFamily: 'monospace',
+                      fontSize: '14px',
+                      lineHeight: '1.45',
+                      padding: '12px',
+                      flexShrink: 0,
+                      borderWidth: '1.5px',
+                      borderColor: sgeTexto.trim() ? '#059669' : '#94a3b8'
+                    }}
                   />
+
+                  <div style={{
+                    padding: '12px 14px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%)',
+                    border: '1px solid #93c5fd',
+                    color: '#0f172a',
+                    fontSize: '12.5px',
+                    lineHeight: '1.5'
+                  }}>
+                    <div style={{ fontWeight: '800', fontSize: '13px', color: '#0e3568', marginBottom: '6px' }}>
+                      Como copiar do SGE (PC ou Celular):
+                    </div>
+                    <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <li>
+                        Abra o <strong>SGE → Notas</strong>.
+                      </li>
+                      <li>
+                        <strong>No PC:</strong> segure <kbd style={{ padding: '1px 5px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: '800' }}>Ctrl</kbd>+<kbd style={{ padding: '1px 5px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: '800' }}>A</kbd>, depois <kbd style={{ padding: '1px 5px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: '800' }}>Ctrl</kbd>+<kbd style={{ padding: '1px 5px', background: '#fff', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: '800' }}>C</kbd> e cole na caixa acima.
+                      </li>
+                      <li>
+                        <strong>📱 Pelo celular:</strong> segure o dedo em uma palavra <strong>fora da tabela</strong> (ex.: em <em>Polícia Militar</em>) → toque em <strong>Selecionar tudo</strong> (às vezes em <strong>⋮</strong>) → <strong>Copiar</strong> → volte e toque em <strong>Colar do Copiado</strong> ou segure na caixa acima e toque em <strong>Colar</strong>.
+                      </li>
+                    </ol>
+                  </div>
                 </div>
                 <div className="modal-footer">
                   <button className="ds-btn" onClick={() => setIsSgeModalOpen(false)}>Cancelar</button>
