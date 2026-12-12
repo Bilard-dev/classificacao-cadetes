@@ -83,10 +83,10 @@ html {
     .wrap {
       max-width: 1080px;
       margin: 0 auto;
-      padding: 20px 16px 48px;
+      padding: 10px 16px 40px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 12px;
     }
 
     .row {
@@ -1360,8 +1360,8 @@ html {
         display: none !important;
       }
       .wrap {
-        padding: 8px 10px 28px;
-        gap: 8px;
+        padding: 6px 10px 24px;
+        gap: 6px;
       }
       .pill {
         font-size: 11px;
@@ -1369,13 +1369,8 @@ html {
         gap: 4px;
       }
       .quick-actions-banner {
-        padding: 8px 10px !important;
+        padding: 6px 8px !important;
         border-radius: 12px !important;
-        gap: 6px !important;
-      }
-      .quick-actions-text {
-        font-size: 10.5px !important;
-        line-height: 1.3 !important;
       }
       .quick-actions-row {
         display: grid !important;

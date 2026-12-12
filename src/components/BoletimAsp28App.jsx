@@ -850,11 +850,11 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     <div className="wrap">
       {/* CABEÇALHO DO CADETE ASP 2028 */}
       <div className="top" style={{
-        marginBottom: '12px',
+        marginBottom: '0px',
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        gap: '10px',
+        gap: '8px',
         flexWrap: 'wrap'
       }}>
         <div className="who" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -935,23 +935,17 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           <div
             className="quick-actions-banner"
             style={{
-              background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.06) 0%, rgba(5, 150, 105, 0.08) 100%)',
+              background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.05) 0%, rgba(5, 150, 105, 0.07) 100%)',
               border: '1.5px solid #cbd5e1',
-              borderRadius: '18px',
-              padding: '16px 20px',
-              boxShadow: '0 4px 14px rgba(14, 53, 104, 0.06)',
+              borderRadius: '14px',
+              padding: '10px 14px',
+              boxShadow: '0 3px 10px rgba(14, 53, 104, 0.05)',
               display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              textAlign: 'center',
-              gap: '12px'
+              justifyContent: 'center',
+              alignItems: 'center'
             }}
           >
-            <div className="quick-actions-text" style={{ fontSize: '13.5px', color: '#0f172a', lineHeight: '1.45' }}>
-              <strong>Como fazer:</strong>{' '}
-              <span>1) No SGE → Notas, copie tudo (<strong>Ctrl+A</strong> e <strong>Ctrl+C</strong>) e importe</span> · <span>2) Lance Conduta (Jan–Nov)</span> · <span>3) PDF & Prévia</span>
-            </div>
-            <div className="quick-actions-row" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', flexWrap: 'wrap', width: '100%' }}>
+            <div className="quick-actions-row" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', flexWrap: 'wrap', width: '100%' }}>
               <button
                 type="button"
                 className="ds-btn success"
@@ -963,9 +957,9 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 }}
                 style={{
                   fontWeight: '800',
-                  fontSize: '13.5px',
-                  padding: '10px 18px',
-                  boxShadow: '0 4px 12px rgba(5, 150, 105, 0.24)'
+                  fontSize: '13px',
+                  padding: '8px 16px',
+                  boxShadow: '0 3px 10px rgba(5, 150, 105, 0.22)'
                 }}
               >
                 📥 1. Importar do SGE
@@ -976,12 +970,12 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 onClick={() => setIsCondutaModalOpen(true)}
                 style={{
                   fontWeight: '700',
-                  fontSize: '13.5px',
-                  padding: '10px 18px',
+                  fontSize: '13px',
+                  padding: '8px 16px',
                   background: '#ffffff',
                   border: '1.5px solid #0e3568',
                   color: '#0e3568',
-                  boxShadow: '0 2px 8px rgba(14, 53, 104, 0.08)'
+                  boxShadow: '0 2px 6px rgba(14, 53, 104, 0.08)'
                 }}
               >
                 {ICONS.edit} 2. Lançar Conduta (P1)
@@ -993,9 +987,9 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 disabled={pdfLoading}
                 style={{
                   fontWeight: '800',
-                  fontSize: '13.5px',
-                  padding: '10px 18px',
-                  boxShadow: '0 4px 12px rgba(29, 78, 216, 0.24)'
+                  fontSize: '13px',
+                  padding: '8px 16px',
+                  boxShadow: '0 3px 10px rgba(29, 78, 216, 0.22)'
                 }}
               >
                 {ICONS.file} {pdfLoading ? 'Gerando PDF...' : <>3. Baixar PDF<span className="hide-xs"> Comprobatório</span></>}
@@ -1006,14 +1000,14 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 onClick={handleAbrirClassificacaoPrevia}
                 style={{
                   fontWeight: '800',
-                  fontSize: '13.5px',
-                  padding: '10px 18px',
+                  fontSize: '13px',
+                  padding: '8px 16px',
                   background: cadetePreencheuTudo
                     ? 'linear-gradient(135deg, #f59e0b, #d97706)'
                     : '#ffffff',
                   border: `1.5px solid ${cadetePreencheuTudo ? '#d97706' : '#cbd5e1'}`,
                   color: cadetePreencheuTudo ? '#ffffff' : '#475569',
-                  boxShadow: cadetePreencheuTudo ? '0 4px 12px rgba(217, 119, 6, 0.25)' : '0 2px 6px rgba(15, 23, 42, 0.05)'
+                  boxShadow: cadetePreencheuTudo ? '0 3px 10px rgba(217, 119, 6, 0.22)' : '0 2px 6px rgba(15, 23, 42, 0.05)'
                 }}
                 title={cadetePreencheuTudo ? 'Ver Classificação Prévia dos cadetes completos' : 'Preencha todas as 29 matérias e os 11 meses de Conduta para liberar'}
               >
