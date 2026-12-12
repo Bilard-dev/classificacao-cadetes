@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import LoginAsp28 from './components/LoginAsp28';
 import BoletimAsp28App from './components/BoletimAsp28App';
-import AdminAsp28Panel from './components/AdminAsp28Panel';
+
+const AdminAsp28Panel = React.lazy(() => import('./components/AdminAsp28Panel'));
 
 const SESSION_KEY = 'asp28_sessao_cadete';
 
@@ -34,7 +35,11 @@ export default function App() {
   };
 
   if (modoAdmin) {
-    return <AdminAsp28Panel onSairAdmin={() => setModoAdmin(false)} />;
+    return (
+      <Suspense fallback={<div style={{ padding: '48px', textAlign: 'center', color: '#475569', fontWeight: '600' }}>Carregando Painel Administrativo...</div>}>
+        <AdminAsp28Panel onSairAdmin={() => setModoAdmin(false)} />
+      </Suspense>
+    );
   }
 
   if (!cadeteSessao) {

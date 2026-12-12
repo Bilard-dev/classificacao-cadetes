@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { formatarRe, normalizarReDigits } from '../data/asp28Roster';
+import { AVALIACAO_OFICIAL_2CFO } from '../data/avaliacaoOficial2Cfo';
 import {
   importarListaTurmaAdmin,
   listarConferenciasAdmin,
@@ -7,6 +8,10 @@ import {
   obterRosterLocal
 } from '../services/asp28Service';
 import { isSupabaseAtivo } from '../services/supabaseClient';
+
+const MAPA_OFICIAL_POR_RE = new Map(
+  AVALIACAO_OFICIAL_2CFO.map(o => [normalizarReDigits(o.re), o])
+);
 
 function formatMil(v) {
   if (v === null || v === undefined || isNaN(v)) return '—';
@@ -155,12 +160,14 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       faltamCompletar: 197
     }
   });
-  const [filtroRanking, setFiltroRanking] = useState('todos'); // 'todos' | 'completos' | 'parcial'
+  const [filtroRanking, setFiltroRanking] = useState('todos'); // 'todos' | 'completos' | 'parcial' | 'divergentes'
   const [filtroFaltam, setFiltroFaltam] = useState('todos'); // 'todos' | 'parcial' | 'acessou_sem_notas' | 'nunca_acessou'
   const [filtroAcessos, setFiltroAcessos] = useState('todos'); // 'todos' | 'acessaram' | 'nunca_acessou' | 'parcial' | 'completos'
+  const [filtroOficial, setFiltroOficial] = useState('todos'); // 'todos' | 'divergentes' | 'adm_menor' | 'adm_maior' | 'conferem' | 'com_notas' | 'sem_notas'
   const [buscaRanking, setBuscaRanking] = useState('');
   const [buscaFaltam, setBuscaFaltam] = useState('');
   const [buscaAcessos, setBuscaAcessos] = useState('');
+  const [buscaOficial, setBuscaOficial] = useState('');
 
   const [textoImportacao, setTextoImportacao] = useState('');
   const [roster, setRoster] = useState(() => obterRosterLocal());
@@ -195,12 +202,101 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     carregarDadosAdmin();
   }, []);
 
+  const { avaliacaoOficialLista, resumoOficial } = useMemo(() => {
+    const mapaTodos = new Map((rankingData.todos || []).map(c => [normalizarReDigits(c.re), c]));
+    const mapaPosRank = new Map((rankingData.ranking || []).map(c => [normalizarReDigits(c.re), c.posProvisoria]));
+
+    const lista = AVALIACAO_OFICIAL_2CFO.map(o => {
+      const key = normalizarReDigits(o.re);
+      const cad = mapaTodos.get(key);
+      const jaInseriu = Boolean(
+        cad &&
+        cad.media2Cfo !== null &&
+        (cad.situacaoPreenchimento === 'completo' || cad.situacaoPreenchimento === 'parcial')
+      );
+      const dif = jaInseriu ? (o.notaOficial - cad.media2Cfo) : null;
+      const temDivergencia = jaInseriu && Math.abs(dif) > 0.002;
+      return {
+        posOficial: o.posOficial,
+        re: formatarRe(o.re),
+        qra: cad?.qra || '',
+        nome: cad?.nome || o.nome.toUpperCase(),
+        notaOficial: o.notaOficial,
+        foraDaOrdem: o.posOficial >= 191,
+        jaAcessou: Boolean(cad?.jaAcessou),
+        jaInseriu,
+        completo: cad?.situacaoPreenchimento === 'completo',
+        materiasPreenchidas: cad?.materiasPreenchidas ?? 0,
+        mesesConduta: cad?.mesesConduta ?? 0,
+        p2: cad?.p2 ?? null,
+        p1: cad?.p1 ?? null,
+        media2Cfo: cad?.media2Cfo ?? null,
+        posProvisoria: mapaPosRank.get(key) ?? null,
+        provasPendentes: cad?.provasPendentes || [],
+        notaDigitadaAluno: cad?.notaAdmin ?? null,
+        difOficialVsCadete: dif,
+        temDivergencia
+      };
+    });
+
+    const comNotas = lista.filter(x => x.jaInseriu).length;
+    const divergentes = lista.filter(x => x.temDivergencia).length;
+    const admMenor = lista.filter(x => x.temDivergencia && x.difOficialVsCadete < -0.002).length;
+    const admMaior = lista.filter(x => x.temDivergencia && x.difOficialVsCadete > 0.002).length;
+    const conferem = lista.filter(x => x.jaInseriu && !x.temDivergencia).length;
+
+    return {
+      avaliacaoOficialLista: lista,
+      resumoOficial: {
+        total: lista.length,
+        comNotas,
+        divergentes,
+        admMenor,
+        admMaior,
+        conferem,
+        semNotas: lista.length - comNotas
+      }
+    };
+  }, [rankingData.todos, rankingData.ranking]);
+
+  const avaliacaoOficialFiltrada = useMemo(() => {
+    let base = avaliacaoOficialLista;
+    if (filtroOficial === 'divergentes') {
+      base = base.filter(x => x.temDivergencia);
+    } else if (filtroOficial === 'adm_menor') {
+      base = base.filter(x => x.temDivergencia && x.difOficialVsCadete < -0.002);
+    } else if (filtroOficial === 'adm_maior') {
+      base = base.filter(x => x.temDivergencia && x.difOficialVsCadete > 0.002);
+    } else if (filtroOficial === 'conferem') {
+      base = base.filter(x => x.jaInseriu && !x.temDivergencia);
+    } else if (filtroOficial === 'com_notas') {
+      base = base.filter(x => x.jaInseriu);
+    } else if (filtroOficial === 'sem_notas') {
+      base = base.filter(x => !x.jaInseriu);
+    }
+    if (buscaOficial.trim()) {
+      const b = buscaOficial.toLowerCase();
+      base = base.filter(x =>
+        String(x.posOficial).includes(b) ||
+        String(x.re).toLowerCase().includes(b) ||
+        String(x.qra).toLowerCase().includes(b) ||
+        String(x.nome).toLowerCase().includes(b)
+      );
+    }
+    return base;
+  }, [avaliacaoOficialLista, filtroOficial, buscaOficial]);
+
   const rankingFiltrado = useMemo(() => {
     let base = rankingData.ranking || [];
     if (filtroRanking === 'completos') {
       base = base.filter(c => c.situacaoPreenchimento === 'completo');
     } else if (filtroRanking === 'parcial') {
       base = base.filter(c => c.situacaoPreenchimento === 'parcial');
+    } else if (filtroRanking === 'divergentes') {
+      base = base.filter(c => {
+        const ofi = MAPA_OFICIAL_POR_RE.get(normalizarReDigits(c.re));
+        return ofi && c.media2Cfo !== null && Math.abs(ofi.notaOficial - c.media2Cfo) > 0.002;
+      });
     }
     if (buscaRanking.trim()) {
       const b = buscaRanking.toLowerCase();
@@ -286,6 +382,71 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     return handleCopiarListaWhatsApp(pendentesFiltrados, titulos[filtroFaltam] || titulos.todos);
   };
 
+  const handleCopiarDivergenciasOficiaisWhatsApp = async () => {
+    const lista = avaliacaoOficialFiltrada;
+    if (lista.length === 0) {
+      setStatusMsg({ tipo: 'success', msg: 'Nenhum registro neste filtro para copiar!' });
+      return;
+    }
+    const linhas = lista.map(x => {
+      const notaCalcTxt = x.jaInseriu ? formatMil(x.media2Cfo) : 'Sem notas';
+      const difTxt = x.temDivergencia
+        ? `${x.difOficialVsCadete > 0 ? '+' : ''}${formatMil(x.difOficialVsCadete)} (${x.difOficialVsCadete < 0 ? 'Adm deu a menos' : 'Adm deu a mais'})`
+        : (x.jaInseriu ? 'Confere OK' : 'Aguardando notas');
+      return `${x.posOficial}º · ${x.qra || x.nome} (${x.re}) | Oficial: ${formatMil(x.notaOficial)} | Calc: ${notaCalcTxt} | ${difTxt}`;
+    });
+    const textoFinal = `*AVALIAÇÃO OFICIAL VS CADETES — ASPIRANTES 2028 (${lista.length}):*\n\n${linhas.join('\n')}`;
+    try {
+      await navigator.clipboard.writeText(textoFinal);
+      setStatusMsg({ tipo: 'success', msg: `✓ ${lista.length} linha(s) da comparação oficial copiadas!` });
+    } catch {
+      setStatusMsg({ tipo: 'error', msg: 'Não foi possível copiar automaticamente.' });
+    }
+  };
+
+  const handleExportarOficialExcel = async () => {
+    try {
+      const ExcelJS = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const ws = workbook.addWorksheet('Avaliação Oficial vs Cadetes');
+      ws.addRow([
+        'Pos. Oficial', 'RE', 'QRA', 'Nome Completo', 'Nota Oficial Avaliação',
+        'Nota Cadete (Calc. 2º CFO)', 'Diferença (Oficial - Calc.)', 'Situação Divergência',
+        'Preenchimento', 'Pos. Calc.'
+      ]);
+      avaliacaoOficialFiltrada.forEach(x => {
+        const sit = !x.jaInseriu
+          ? 'Sem notas lançadas'
+          : x.temDivergencia
+            ? (x.difOficialVsCadete < -0.002 ? 'Adm deu a menos' : 'Adm deu a mais')
+            : 'Confere OK';
+        ws.addRow([
+          `${x.posOficial}º`,
+          x.re,
+          x.qra || '—',
+          x.nome,
+          formatMil(x.notaOficial),
+          x.jaInseriu ? formatMil(x.media2Cfo) : '—',
+          x.difOficialVsCadete !== null ? `${x.difOficialVsCadete > 0 ? '+' : ''}${formatMil(x.difOficialVsCadete)}` : '—',
+          sit,
+          x.jaInseriu ? `${x.materiasPreenchidas}/29 mat · ${x.mesesConduta}/11m` : 'Não lançou',
+          x.posProvisoria ? `${x.posProvisoria}º` : '—'
+        ]);
+      });
+      const buf = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `avaliacao_oficial_vs_cadetes_asp28_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMsg({ tipo: 'success', msg: '✓ Planilha Oficial vs Cadetes exportada!' });
+    } catch {
+      setStatusMsg({ tipo: 'error', msg: 'Erro ao gerar planilha Excel.' });
+    }
+  };
+
   const handleExportarAcessosExcel = async () => {
     try {
       const ExcelJS = await import('exceljs');
@@ -325,9 +486,12 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       const wsRank = workbook.addWorksheet('Ranking Provisório 2º CFO');
       wsRank.addRow([
         'Pos. Provisória', 'RE', 'QRA', 'Nome Completo', 'Matérias (de 29)', 'Conduta (de 11m)',
-        'Média Intelectual (P2)', 'Conduta (P1)', 'Média Final 2º CFO', 'Nota Admin 2º CFO', 'Diferença', 'Situação'
+        'Média Intelectual (P2)', 'Conduta (P1)', 'Média Final 2º CFO', 'Pos. Oficial', 'Nota Avaliação Oficial', 'Dif. Oficial vs Calc.', 'Situação'
       ]);
       rankingFiltrado.forEach(c => {
+        const ofi = MAPA_OFICIAL_POR_RE.get(normalizarReDigits(c.re));
+        const notaOfi = ofi ? ofi.notaOficial : c.notaAdmin;
+        const difOfi = notaOfi !== null && c.media2Cfo !== null ? (notaOfi - c.media2Cfo) : c.diferenca;
         wsRank.addRow([
           `${c.posProvisoria}º`,
           c.re,
@@ -338,8 +502,9 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
           c.p2 !== null ? formatMil(c.p2) : '—',
           c.p1 !== null ? formatMil(c.p1) : '—',
           c.media2Cfo !== null ? formatMil(c.media2Cfo) : '—',
-          c.notaAdmin !== null ? formatMil(c.notaAdmin) : '—',
-          c.diferenca !== null ? formatMil(c.diferenca) : '—',
+          ofi ? `${ofi.posOficial}º` : '—',
+          notaOfi !== null ? formatMil(notaOfi) : '—',
+          difOfi !== null ? `${difOfi > 0 ? '+' : ''}${formatMil(difOfi)}` : '—',
           c.situacaoPreenchimento === 'completo' ? 'Completo' : 'Parcial'
         ]);
       });
@@ -561,19 +726,25 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         </div>
         <div
           className="panel"
-          style={{ padding: '12px 14px', borderColor: totalDivergencias > 0 ? '#fecaca' : 'var(--line)', cursor: 'pointer' }}
-          onClick={() => setAbaAdmin('divergencias')}
+          style={{ padding: '12px 14px', borderColor: resumoOficial.divergentes > 0 ? '#fecaca' : 'var(--line)', cursor: 'pointer' }}
+          onClick={() => { setAbaAdmin('oficial'); setFiltroOficial('divergentes'); }}
+          title="Ver divergências entre a nota oficial da Avaliação e a nota calculada pelos cadetes"
         >
-          <div className="label" style={{ color: totalDivergencias > 0 ? '#dc2626' : 'var(--muted)' }}>Divergências</div>
-          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: totalDivergencias > 0 ? '#dc2626' : 'var(--ink)' }}>{totalDivergencias}</div>
-          <small style={{ color: 'var(--muted)', fontSize: '11px' }}>Apontadas contra a Admin</small>
+          <div className="label" style={{ color: resumoOficial.divergentes > 0 ? '#dc2626' : 'var(--muted)' }}>Divergências</div>
+          <div className="num" style={{ fontSize: '26px', fontWeight: '800', color: resumoOficial.divergentes > 0 ? '#dc2626' : 'var(--ink)' }}>{resumoOficial.divergentes}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11px' }}>
+            {resumoOficial.admMenor} a menos · {resumoOficial.admMaior} a mais ({totalDivergencias} reg.)
+          </small>
         </div>
       </div>
 
       {/* NAVEGAÇÃO DE ABAS DO ADMIN */}
-      <div className="tabs">
+      <div className="tabs admin-tabs">
         <button className="tab" aria-selected={abaAdmin === 'ranking'} onClick={() => setAbaAdmin('ranking')}>
           🏆 Ranking Provisório ({rankingData.ranking.length})
+        </button>
+        <button className="tab" aria-selected={abaAdmin === 'oficial'} onClick={() => setAbaAdmin('oficial')}>
+          🏛️ Avaliação Oficial ({resumoOficial.total})
         </button>
         <button className="tab" aria-selected={abaAdmin === 'acessos'} onClick={() => setAbaAdmin('acessos')}>
           👁️ Acessos & Progresso ({rankingData.todos.length})
@@ -582,10 +753,10 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
           ⏳ Quem Falta ({resumo.faltamCompletar})
         </button>
         <button className="tab" aria-selected={abaAdmin === 'divergencias'} onClick={() => setAbaAdmin('divergencias')}>
-          🚨 Conferências & Divergências ({conferencias.length})
+          🚨 Conferências ({conferencias.length})
         </button>
         <button className="tab" aria-selected={abaAdmin === 'base'} onClick={() => setAbaAdmin('base')}>
-          📋 Lista Base ({roster.length})
+          📋 Base ({roster.length})
         </button>
       </div>
 
@@ -602,6 +773,9 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
               </button>
               <button className="f" aria-pressed={filtroRanking === 'parcial'} onClick={() => setFiltroRanking('parcial')}>
                 📝 Preenchendo ({resumo.parciais})
+              </button>
+              <button className="f" aria-pressed={filtroRanking === 'divergentes'} onClick={() => setFiltroRanking('divergentes')}>
+                ⚠️ Divergentes vs Oficial ({resumoOficial.divergentes})
               </button>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -636,63 +810,268 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                     <th>P2 (Intelect.)</th>
                     <th>P1 (Conduta)</th>
                     <th>Média 2º CFO</th>
-                    <th>Admin / Dif.</th>
+                    <th>Oficial Avaliação / Dif.</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rankingFiltrado.map(c => (
-                    <tr key={c.re}>
-                      <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posProvisoria}º</td>
-                      <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
-                      <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
-                      <td>
-                        <div>{c.nome}</div>
-                        {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
-                          <div style={{ marginTop: '3px' }}>
-                            <span
-                              title={`Faltam provas: ${c.provasPendentes.map(p => p.texto).join('; ')}`}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '2px 7px',
-                                borderRadius: '999px',
-                                background: '#fef3c7',
-                                border: '1px solid #f59e0b',
-                                color: '#92400e',
-                                fontSize: '10.5px',
-                                fontWeight: '700'
-                              }}
-                            >
-                              ⚠️ Falta: {c.provasPendentes.map(p => `${p.materiaNome} (${p.provas.join('/')})`).join(' · ')}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`chip ${c.situacaoPreenchimento === 'completo' ? 'ok' : 'warn'}`} style={{ fontSize: '11px' }}>
-                          {c.materiasPreenchidas}/29 mat · {c.mesesConduta}/11m
-                        </span>
-                      </td>
-                      <td className="num">{formatMil(c.p2)}</td>
-                      <td className="num">{formatMil(c.p1)}</td>
-                      <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>
-                        {formatMil(c.media2Cfo)}
-                      </td>
-                      <td className="num">
-                        {c.notaAdmin !== null ? (
-                          <span>
-                            {formatMil(c.notaAdmin)}{' '}
-                            <strong style={{ color: (c.diferenca || 0) < -0.002 ? '#dc2626' : '#059669' }}>
-                              ({c.diferenca > 0 ? '+' : ''}{formatMil(c.diferenca)})
-                            </strong>
+                  {rankingFiltrado.map(c => {
+                    const ofi = MAPA_OFICIAL_POR_RE.get(normalizarReDigits(c.re));
+                    const notaRef = ofi ? ofi.notaOficial : c.notaAdmin;
+                    const difRef = notaRef !== null && c.media2Cfo !== null ? (notaRef - c.media2Cfo) : c.diferenca;
+                    const temDiv = difRef !== null && Math.abs(difRef) > 0.002;
+                    return (
+                      <tr key={c.re}>
+                        <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posProvisoria}º</td>
+                        <td className="num" style={{ fontWeight: '700', whiteSpace: 'nowrap' }}>{c.re}</td>
+                        <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
+                        <td>
+                          <div>{c.nome}</div>
+                          {Array.isArray(c.provasPendentes) && c.provasPendentes.length > 0 && (
+                            <div style={{ marginTop: '3px' }}>
+                              <span
+                                title={`Faltam provas: ${c.provasPendentes.map(p => p.texto).join('; ')}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  background: '#fef3c7',
+                                  border: '1px solid #f59e0b',
+                                  color: '#92400e',
+                                  fontSize: '10.5px',
+                                  fontWeight: '700'
+                                }}
+                              >
+                                ⚠️ Falta: {c.provasPendentes.map(p => `${p.materiaNome} (${p.provas.join('/')})`).join(' · ')}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span className={`chip ${c.situacaoPreenchimento === 'completo' ? 'ok' : 'warn'}`} style={{ fontSize: '11px' }}>
+                            {c.materiasPreenchidas}/29 mat · {c.mesesConduta}/11m
                           </span>
-                        ) : (
-                          <span style={{ fontSize: '11px', color: '#b45309', fontWeight: '600' }}>Não informou</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="num">{formatMil(c.p2)}</td>
+                        <td className="num">{formatMil(c.p1)}</td>
+                        <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>
+                          {formatMil(c.media2Cfo)}
+                        </td>
+                        <td className="num">
+                          {notaRef !== null ? (
+                            <div>
+                              <span>
+                                {ofi && <small style={{ color: 'var(--muted)', fontWeight: '700', marginRight: '4px' }}>{ofi.posOficial}º</small>}
+                                {formatMil(notaRef)}{' '}
+                                <strong style={{ color: (difRef || 0) < -0.002 ? '#dc2626' : '#059669' }}>
+                                  ({difRef > 0 ? '+' : ''}{formatMil(difRef)})
+                                </strong>
+                              </span>
+                              {ofi && c.notaAdmin !== null && Math.abs(c.notaAdmin - ofi.notaOficial) > 0.0005 && (
+                                <div style={{ fontSize: '10px', color: '#b45309', fontWeight: '600' }}>
+                                  Aluno digitou: {formatMil(c.notaAdmin)}
+                                </div>
+                              )}
+                              {temDiv && (
+                                <div style={{ fontSize: '10px', fontWeight: '700', color: difRef < 0 ? '#dc2626' : '#059669' }}>
+                                  {difRef < 0 ? 'Adm deu a menos' : 'Adm deu a mais'}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11px', color: '#b45309', fontWeight: '600' }}>Não informou</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* ABA EXCLUSIVA ADM: CLASSIFICAÇÃO OFICIAL DA AVALIAÇÃO × NOTAS INSERIDAS PELOS CADETES */}
+      {abaAdmin === 'oficial' && (
+        <section className="panel">
+          <div style={{
+            padding: '12px 14px',
+            borderRadius: '12px',
+            background: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            marginBottom: '12px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            flexWrap: 'wrap'
+          }}>
+            <div style={{ fontSize: '12.5px', color: '#1e3a8a', lineHeight: '1.45' }}>
+              <strong>🔒 Visível somente para o Administrador:</strong> Classificação oficial da Avaliação (197 cadetes) comparada automaticamente com as notas lançadas pelos alunos.{' '}
+              <strong>{resumoOficial.comNotas}</strong> já lançaram notas ·{' '}
+              <strong style={{ color: '#b91c1c' }}>{resumoOficial.divergentes} com divergência</strong> ({resumoOficial.admMenor} adm deu a menos · {resumoOficial.admMaior} adm deu a mais).
+            </div>
+            {resumoOficial.divergentes > 0 && filtroOficial !== 'divergentes' && (
+              <button
+                type="button"
+                className="ds-btn danger"
+                onClick={() => setFiltroOficial('divergentes')}
+                style={{ fontSize: '12px', fontWeight: '700', padding: '6px 12px' }}
+              >
+                ⚠️ Filtrar só Divergências ({resumoOficial.divergentes})
+              </button>
+            )}
+          </div>
+
+          <div className="row" style={{ marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button className="f" aria-pressed={filtroOficial === 'todos'} onClick={() => setFiltroOficial('todos')}>
+                Todos ({resumoOficial.total})
+              </button>
+              <button className="f" aria-pressed={filtroOficial === 'divergentes'} onClick={() => setFiltroOficial('divergentes')}>
+                ⚠️ Divergências ({resumoOficial.divergentes})
+              </button>
+              <button className="f" aria-pressed={filtroOficial === 'adm_menor'} onClick={() => setFiltroOficial('adm_menor')}>
+                🔻 Adm a menos ({resumoOficial.admMenor})
+              </button>
+              <button className="f" aria-pressed={filtroOficial === 'adm_maior'} onClick={() => setFiltroOficial('adm_maior')}>
+                🔺 Adm a mais ({resumoOficial.admMaior})
+              </button>
+              <button className="f" aria-pressed={filtroOficial === 'conferem'} onClick={() => setFiltroOficial('conferem')}>
+                ✓ Conferem ({resumoOficial.conferem})
+              </button>
+              <button className="f" aria-pressed={filtroOficial === 'com_notas'} onClick={() => setFiltroOficial('com_notas')}>
+                📝 Com notas ({resumoOficial.comNotas})
+              </button>
+              <button className="f" aria-pressed={filtroOficial === 'sem_notas'} onClick={() => setFiltroOficial('sem_notas')}>
+                ⏳ Sem notas ({resumoOficial.semNotas})
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                className="ds-input"
+                placeholder="Buscar Pos., RE, QRA ou Nome..."
+                value={buscaOficial}
+                onChange={e => setBuscaOficial(e.target.value)}
+                style={{ width: '215px' }}
+              />
+              <button type="button" className="ds-btn success" onClick={handleCopiarDivergenciasOficiaisWhatsApp}>
+                📋 Copiar Lista
+              </button>
+              <button type="button" className="ds-btn primary" onClick={handleExportarOficialExcel}>
+                📊 Exportar (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <div style={{ maxHeight: '520px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+            {avaliacaoOficialFiltrada.length === 0 ? (
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
+                Nenhum cadete encontrado neste filtro da Avaliação Oficial.
+              </div>
+            ) : (
+              <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+                <thead>
+                  <tr>
+                    <th>Pos. Oficial</th>
+                    <th>RE</th>
+                    <th>QRA</th>
+                    <th>Nome Completo</th>
+                    <th>Nota Oficial</th>
+                    <th>Nota Cadete (Calc.)</th>
+                    <th>Diferença</th>
+                    <th>Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {avaliacaoOficialFiltrada.map(x => {
+                    const rowBg = x.temDivergencia
+                      ? (x.difOficialVsCadete < -0.002 ? 'rgba(254, 226, 226, 0.45)' : 'rgba(236, 253, 245, 0.55)')
+                      : (x.foraDaOrdem ? 'rgba(255, 237, 213, 0.55)' : undefined);
+                    return (
+                      <tr key={x.re} style={rowBg ? { background: rowBg } : undefined}>
+                        <td className="num" style={{ fontWeight: '800', color: x.foraDaOrdem ? '#c2410c' : 'var(--blue)', whiteSpace: 'nowrap' }}>
+                          {x.posOficial}º
+                        </td>
+                        <td className="num" style={{ fontWeight: '700', whiteSpace: 'nowrap' }}>{x.re}</td>
+                        <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{x.qra || '—'}</td>
+                        <td>
+                          <div>{x.nome}</div>
+                          {Array.isArray(x.provasPendentes) && x.provasPendentes.length > 0 && (
+                            <div style={{ marginTop: '3px' }}>
+                              <span
+                                title={`Faltam provas: ${x.provasPendentes.map(p => p.texto).join('; ')}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  background: '#fef3c7',
+                                  border: '1px solid #f59e0b',
+                                  color: '#92400e',
+                                  fontSize: '10.5px',
+                                  fontWeight: '700'
+                                }}
+                              >
+                                ⚠️ Falta: {x.provasPendentes.map(p => `${p.materiaNome} (${p.provas.join('/')})`).join(' · ')}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="num" style={{ fontWeight: '800', fontSize: '13.5px', color: 'var(--ink)' }}>
+                          {formatMil(x.notaOficial)}
+                        </td>
+                        <td className="num">
+                          {x.jaInseriu ? (
+                            <div>
+                              <span style={{ fontWeight: '800', fontSize: '13.5px' }}>{formatMil(x.media2Cfo)}</span>
+                              <div style={{ fontSize: '10.5px', color: 'var(--muted)' }}>
+                                {x.materiasPreenchidas}/29 mat · {x.mesesConduta}/11m
+                              </div>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11px', color: 'var(--muted)' }}>
+                              {x.jaAcessou ? 'Acessou (0 notas)' : 'Não acessou'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                          {x.jaInseriu ? (
+                            <strong style={{
+                              fontSize: '13px',
+                              color: x.temDivergencia
+                                ? (x.difOficialVsCadete < -0.002 ? '#dc2626' : '#059669')
+                                : '#059669'
+                            }}>
+                              {x.difOficialVsCadete > 0 ? '+' : ''}{formatMil(x.difOficialVsCadete)}
+                            </strong>
+                          ) : (
+                            <span style={{ color: 'var(--muted)' }}>—</span>
+                          )}
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          {!x.jaInseriu ? (
+                            <span className="chip" style={{ fontSize: '10.5px' }}>⏳ Aguardando notas</span>
+                          ) : !x.temDivergencia ? (
+                            <span className="chip ok" style={{ fontSize: '10.5px' }}>✓ Confere</span>
+                          ) : x.difOficialVsCadete < -0.002 ? (
+                            <span className="chip" style={{ fontSize: '10.5px', background: '#fef2f2', borderColor: '#fecaca', color: '#b91c1c', fontWeight: '700' }}>
+                              ⚠️ Adm deu a menos
+                            </span>
+                          ) : (
+                            <span className="chip ok" style={{ fontSize: '10.5px', fontWeight: '700' }}>
+                              ✓ Adm deu a mais
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}

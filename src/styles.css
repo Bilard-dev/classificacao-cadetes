@@ -543,6 +543,16 @@ html {
     .tab svg {
       font-size: 16px;
     }
+    .tabs.admin-tabs {
+      flex-wrap: wrap;
+      justify-content: center;
+      border-radius: 16px;
+      overflow-x: visible;
+    }
+    .tabs.admin-tabs .tab {
+      padding: 7px 12px;
+      font-size: 12.5px;
+    }
 
     /* Painel Principal */
     .panel {
