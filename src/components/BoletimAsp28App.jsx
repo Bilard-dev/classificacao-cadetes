@@ -786,26 +786,6 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           <span className="pill" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8', fontWeight: '700' }}>
             2º CFO · Aspirantes 2028
           </span>
-          <button
-            type="button"
-            className="ds-btn"
-            onClick={handleAbrirClassificacaoPrevia}
-            style={{
-              borderRadius: '999px',
-              padding: '7px 14px',
-              fontWeight: '700',
-              fontSize: '12.5px',
-              background: cadetePreencheuTudo
-                ? 'linear-gradient(135deg, #f59e0b, #d97706)'
-                : '#f8fafc',
-              borderColor: cadetePreencheuTudo ? '#d97706' : '#cbd5e1',
-              color: cadetePreencheuTudo ? '#ffffff' : '#475569',
-              boxShadow: cadetePreencheuTudo ? '0 3px 10px rgba(217, 119, 6, 0.25)' : 'none'
-            }}
-            title={cadetePreencheuTudo ? 'Ver Classificação Prévia dos cadetes completos' : 'Preencha todas as 29 matérias e os 11 meses de Conduta para liberar'}
-          >
-            🏆 Classificação Prévia {!cadetePreencheuTudo && '🔒'}
-          </button>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -874,7 +854,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               <strong>Como fazer (bem simples):</strong>{' '}
               <span>1) Entre no SGE → Notas, aperte <strong>Ctrl + A</strong> e <strong>Ctrl + C</strong> e cole em <strong>Importar do SGE</strong></span> · <span>2) Lance sua Conduta (Jan–Nov)</span> · <span>3) Baixe seu PDF</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', flexWrap: 'wrap', width: '100%' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', flexWrap: 'wrap', width: '100%' }}>
               <button
                 type="button"
                 className="ds-btn success"
@@ -886,8 +866,8 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 }}
                 style={{
                   fontWeight: '800',
-                  fontSize: '14px',
-                  padding: '11px 22px',
+                  fontSize: '13.5px',
+                  padding: '10px 18px',
                   boxShadow: '0 4px 12px rgba(5, 150, 105, 0.24)'
                 }}
               >
@@ -899,8 +879,8 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 onClick={() => setIsCondutaModalOpen(true)}
                 style={{
                   fontWeight: '700',
-                  fontSize: '14px',
-                  padding: '11px 20px',
+                  fontSize: '13.5px',
+                  padding: '10px 18px',
                   background: '#ffffff',
                   border: '1.5px solid #0e3568',
                   color: '#0e3568',
@@ -916,12 +896,31 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 disabled={pdfLoading}
                 style={{
                   fontWeight: '800',
-                  fontSize: '14px',
-                  padding: '11px 22px',
+                  fontSize: '13.5px',
+                  padding: '10px 18px',
                   boxShadow: '0 4px 12px rgba(29, 78, 216, 0.24)'
                 }}
               >
                 {ICONS.file} {pdfLoading ? 'Gerando PDF...' : '3. Baixar PDF Comprobatório'}
+              </button>
+              <button
+                type="button"
+                className="ds-btn"
+                onClick={handleAbrirClassificacaoPrevia}
+                style={{
+                  fontWeight: '800',
+                  fontSize: '13.5px',
+                  padding: '10px 18px',
+                  background: cadetePreencheuTudo
+                    ? 'linear-gradient(135deg, #f59e0b, #d97706)'
+                    : '#ffffff',
+                  border: `1.5px solid ${cadetePreencheuTudo ? '#d97706' : '#cbd5e1'}`,
+                  color: cadetePreencheuTudo ? '#ffffff' : '#475569',
+                  boxShadow: cadetePreencheuTudo ? '0 4px 12px rgba(217, 119, 6, 0.25)' : '0 2px 6px rgba(15, 23, 42, 0.05)'
+                }}
+                title={cadetePreencheuTudo ? 'Ver Classificação Prévia dos cadetes completos' : 'Preencha todas as 29 matérias e os 11 meses de Conduta para liberar'}
+              >
+                🏆 Classificação Prévia {!cadetePreencheuTudo && '🔒'}
               </button>
             </div>
           </div>
