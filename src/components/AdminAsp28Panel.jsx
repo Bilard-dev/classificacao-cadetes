@@ -160,7 +160,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     }
     const linhas = lista.map((c, i) => {
       const statusTxt = c.situacaoPreenchimento === 'parcial'
-        ? `Parcial (${c.materiasPreenchidas}/29 mat · ${c.mesesConduta}m P1)`
+        ? `Parcial (${c.materiasPreenchidas}/29 mat · ${c.mesesConduta}/11m P1)`
         : 'Não iniciou';
       return `${i + 1}. ${c.qra || c.nome} (${c.re}) — ${statusTxt}`;
     });
@@ -179,7 +179,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       const workbook = new ExcelJS.Workbook();
       const wsRank = workbook.addWorksheet('Ranking Provisório 2º CFO');
       wsRank.addRow([
-        'Pos. Provisória', 'RE', 'QRA', 'Nome Completo', 'Matérias (de 29)', 'Conduta (de 12m)',
+        'Pos. Provisória', 'RE', 'QRA', 'Nome Completo', 'Matérias (de 29)', 'Conduta (de 11m)',
         'Média Intelectual (P2)', 'Conduta (P1)', 'Média Final 2º CFO', 'Nota Admin 2º CFO', 'Diferença', 'Situação'
       ]);
       rankingFiltrado.forEach(c => {
@@ -375,7 +375,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         <div className="panel" style={{ padding: '14px 16px', borderColor: '#bbf7d0' }}>
           <div className="label" style={{ color: '#047857' }}>Completos</div>
           <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#047857' }}>{resumo.completos}</div>
-          <small style={{ color: '#059669', fontSize: '11.5px' }}>29/29 matérias + Conduta P1</small>
+          <small style={{ color: '#059669', fontSize: '11.5px' }}>29/29 matérias + 11m P1 (Jan–Nov)</small>
         </div>
         <div className="panel" style={{ padding: '14px 16px', borderColor: '#bfdbfe' }}>
           <div className="label" style={{ color: '#1d4ed8' }}>Com Lançamentos</div>
@@ -440,7 +440,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
           <div style={{ overflowX: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
             {rankingFiltrado.length === 0 ? (
               <div style={{ padding: '32px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
-                Nenhum cadete lançou notas ainda{filtroRanking === 'completos' ? ' com preenchimento completo (29/29 + Conduta)' : ''}.
+                Nenhum cadete lançou notas ainda{filtroRanking === 'completos' ? ' com preenchimento completo (29/29 + 11m P1)' : ''}.
               </div>
             ) : (
               <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
@@ -466,7 +466,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                       <td>{c.nome}</td>
                       <td>
                         <span className={`chip ${c.situacaoPreenchimento === 'completo' ? 'ok' : 'warn'}`} style={{ fontSize: '11px' }}>
-                          {c.materiasPreenchidas}/29 mat · {c.mesesConduta}/12m
+                          {c.materiasPreenchidas}/29 mat · {c.mesesConduta}/11m
                         </span>
                       </td>
                       <td className="num">{formatMil(c.p2)}</td>
@@ -543,7 +543,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
                     <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
                     <td>{c.nome}</td>
                     <td className="num">{c.materiasPreenchidas} / 29</td>
-                    <td className="num">{c.mesesConduta} / 12m</td>
+                    <td className="num">{c.mesesConduta} / 11m</td>
                     <td>
                       <span className={`chip ${c.situacaoPreenchimento === 'parcial' ? 'warn' : ''}`} style={{ fontSize: '11px' }}>
                         {c.situacaoPreenchimento === 'parcial' ? 'Parcial (incompleto)' : 'Não iniciou'}

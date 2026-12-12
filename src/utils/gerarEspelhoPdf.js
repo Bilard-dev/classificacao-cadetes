@@ -267,7 +267,7 @@ export async function gerarEspelhoPdf({
     {
       label: 'Conduta Escolar (P1)',
       val: formatarMil(calculos.mediaConduta ?? 0),
-      desc: `${calculos.mesesPreenchidosCount ?? 0} de 12 meses`,
+      desc: `${calculos.mesesPreenchidosCount ?? 0} de 11 meses (Jan–Nov)`,
       bg: [248, 250, 252],
       border: [226, 232, 240],
       txt: [15, 23, 42]
@@ -453,24 +453,24 @@ export async function gerarEspelhoPdf({
     }
   };
 
-  // 6. Conduta Escolar Mensal (12 Meses)
+  // 6. Conduta Escolar Mensal (Jan a Nov — ÷ 11)
   if (opcoes.incluirConduta) {
     garantirEspaco(22);
 
     doc.setFontSize(7.5);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(14, 53, 104);
-    doc.text('APURAÇÃO DA CONDUTA ESCOLAR (P1) — 2º CFO (12 MESES LETIVOS)', marginX, currentY);
+    doc.text('APURAÇÃO DA CONDUTA ESCOLAR (P1) — 2º CFO (JAN A NOV ÷ 11)', marginX, currentY);
     currentY += 2;
 
-    const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov'];
     const valoresMeses = meses.map((_, i) => formatarMil(condutas[i] ?? ''));
     valoresMeses.push(formatarMil(calculos.mediaConduta ?? 0));
 
     autoTable(doc, {
       startY: currentY,
       margin: { left: marginX, right: marginX, bottom: 18 },
-      head: [[...meses, 'MÉDIA P1']],
+      head: [[...meses, 'MÉDIA P1 (÷11)']],
       body: [valoresMeses],
       theme: 'grid',
       styles: {
@@ -487,7 +487,7 @@ export async function gerarEspelhoPdf({
         fontSize: 6.2
       },
       columnStyles: {
-        12: { fontStyle: 'bold', textColor: [14, 53, 104], fillColor: [238, 242, 255] }
+        11: { fontStyle: 'bold', textColor: [14, 53, 104], fillColor: [238, 242, 255] }
       }
     });
 

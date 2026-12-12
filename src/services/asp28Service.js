@@ -476,7 +476,7 @@ export async function listarRankingProvisorioAdmin() {
     const dif = notaAdmin !== null && media2Cfo !== null ? (media2Cfo - notaAdmin) : null;
 
     const temLancamento = matPreenchidas > 0 || mesesConduta > 0;
-    const completo = matPreenchidas >= 29 && mesesConduta > 0;
+    const completo = matPreenchidas >= 29 && mesesConduta >= 11;
     const situacaoPreenchimento = completo ? 'completo' : (temLancamento ? 'parcial' : 'pendente');
 
     todos.push({

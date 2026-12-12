@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MATERIAS_2CFO_ANTIGO } from '../data/curriculos';
+import { MATERIAS_2CFO_ANTIGO, MESES_CONDUTA } from '../data/curriculos';
 import { parseSgeTexto } from '../utils/sgeParser';
 import { gerarEspelhoPdf, gerarCodigoAutenticidade } from '../utils/gerarEspelhoPdf';
 import {
@@ -55,6 +55,29 @@ function parseNota(val) {
   if (!s || s === '—' || s === '-' || ['nan', 'undefined', 'null'].includes(s.toLowerCase())) return null;
   const n = parseFloat(s);
   return isNaN(n) ? null : Math.max(0, Math.min(10, n));
+}
+
+const MESES_CONDUTA_QTD = 11; // Apenas Janeiro a Novembro (Dezembro bloqueado)
+
+function sanitizarCondutas(arr) {
+  const base = Array(12).fill('');
+  if (!Array.isArray(arr)) return base;
+  for (let i = 0; i < MESES_CONDUTA_QTD; i++) {
+    base[i] = arr[i] !== null && arr[i] !== undefined ? String(arr[i]) : '';
+  }
+  base[11] = '';
+  return base;
+}
+
+function calcularP1Conduta(condutasArr = []) {
+  const janNov = (condutasArr || []).slice(0, MESES_CONDUTA_QTD);
+  const validas = janNov.map(parseNota).filter(v => v !== null);
+  if (validas.length === 0) return { mediaConduta: 0.0, mesesPreenchidosCount: 0 };
+  const soma = validas.reduce((a, b) => a + b, 0);
+  return {
+    mediaConduta: soma / MESES_CONDUTA_QTD,
+    mesesPreenchidosCount: validas.length
+  };
 }
 
 function formatMil(val) {
@@ -221,7 +244,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       const dados = await carregarDadosCadete(cadeteRe);
       if (!ativo) return;
       setNotas(dados.notas || {});
-      setCondutas(dados.condutas || Array(12).fill(''));
+      setCondutas(sanitizarCondutas(dados.condutas));
       if (cadete.notaAdmin2Cfo) {
         setNotaAdminInput(cadete.notaAdmin2Cfo);
       } else if (dados.notaAdminManual) {
@@ -237,15 +260,11 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     };
   }, [cadeteRe, cadete.notaAdmin2Cfo]);
 
-  // Cálculos P1, P2 e Média Final 2º CFO
-  const { mediaConduta, mesesPreenchidosCount } = useMemo(() => {
-    const validas = condutas.map(parseNota).filter(v => v !== null);
-    if (validas.length === 0) return { mediaConduta: 0.0, mesesPreenchidosCount: 0 };
-    return {
-      mediaConduta: validas.reduce((a, b) => a + b, 0) / validas.length,
-      mesesPreenchidosCount: validas.length
-    };
-  }, [condutas]);
+  // Cálculos P1, P2 e Média Final 2º CFO (P1 = soma Jan..Nov ÷ 11)
+  const { mediaConduta, mesesPreenchidosCount } = useMemo(
+    () => calcularP1Conduta(condutas),
+    [condutas]
+  );
 
   const mediaAnualEf = useMemo(() => {
     const ef = notas['c2_ed_fisica_2'] || {};
@@ -334,8 +353,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       }
     });
     const p2Val = countMat > 0 ? somaMf / countMat : 0.0;
-    const condValidas = (condutasArr || []).map(parseNota).filter(v => v !== null);
-    const p1Val = condValidas.length > 0 ? condValidas.reduce((a, b) => a + b, 0) / condValidas.length : 0.0;
+    const { mediaConduta: p1Val, mesesPreenchidosCount: mesesCondutaCount } = calcularP1Conduta(condutasArr);
     const media2CfoVal = (2 * p2Val + 1 * p1Val) / 3;
     const admNum = parseNota(notaAdminStr);
     const difVal = admNum !== null ? media2CfoVal - admNum : null;
@@ -345,7 +363,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       qra: cadete.qra || '',
       nome: cadete.nome,
       materiasPreenchidas: countMat,
-      mesesConduta: condValidas.length,
+      mesesConduta: mesesCondutaCount,
       notaP2: p2Val.toFixed(3),
       notaP1: p1Val.toFixed(3),
       notaCalculada2Cfo: media2CfoVal.toFixed(3),
@@ -679,10 +697,10 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       setNotas(rawPayload.notas);
       novosDados.notas = rawPayload.notas;
     }
-    if (Array.isArray(rawPayload.condutas) && rawPayload.condutas.length === 12) {
-      proxCondutas = rawPayload.condutas;
-      setCondutas(rawPayload.condutas);
-      novosDados.condutas = rawPayload.condutas;
+    if (Array.isArray(rawPayload.condutas) && rawPayload.condutas.length >= 11) {
+      proxCondutas = sanitizarCondutas(rawPayload.condutas);
+      setCondutas(proxCondutas);
+      novosDados.condutas = proxCondutas;
     }
     if (rawPayload.notaAdminInput !== undefined) {
       proxAdmin = rawPayload.notaAdminInput;
@@ -899,7 +917,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                     <button className="edit-btn" type="button" aria-label="Editar conduta">{ICONS.edit}</button>
                   </div>
                   <div className="bar"><span style={{ width: `${Math.min(100, mediaConduta * 10)}%` }} /></div>
-                  <span className="foot"><span className="chip">{mesesPreenchidosCount} / 12 meses</span></span>
+                  <span className="foot"><span className="chip">{mesesPreenchidosCount} / 11 meses</span></span>
                 </div>
 
                 <div
@@ -1270,44 +1288,70 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               <button className="link" onClick={() => setIsCondutaModalOpen(false)}>{ICONS.close}</button>
             </div>
             <div className="modal-body">
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'rgba(14, 53, 104, 0.05)',
+                border: '1px solid #cbd5e1',
+                fontSize: '12px',
+                color: '#1e293b',
+                lineHeight: '1.45'
+              }}>
+                <strong>Regra de Apuração (Jan a Nov):</strong> Preencha suas notas de <strong>Janeiro a Novembro</strong>. O campo de <strong>Dezembro está bloqueado</strong> e a Média de Conduta (P1) corresponde exatamente à soma de Jan–Nov dividida por <strong>11</strong>.
+              </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
-                {condutas.map((val, idx) => (
-                  <div key={idx}>
-                    <label className="label" style={{ fontSize: '11px' }}>Mês {idx + 1}</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="—"
-                      value={val}
-                      onChange={e => {
-                        const up = [...condutas];
-                        up[idx] = e.target.value;
-                        setCondutas(up);
-                      }}
-                      className="ds-input num"
-                      style={{ textAlign: 'center', fontWeight: '700' }}
-                    />
-                  </div>
-                ))}
+                {condutas.slice(0, 12).map((val, idx) => {
+                  const isDezembro = idx === 11;
+                  const mesLabel = MESES_CONDUTA[idx]?.abrev || `Mês ${idx + 1}`;
+                  return (
+                    <div key={idx}>
+                      <label className="label" style={{ fontSize: '11px', color: isDezembro ? '#94a3b8' : undefined }}>
+                        {isDezembro ? `${mesLabel} (Bloq.)` : mesLabel}
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        disabled={isDezembro}
+                        placeholder={isDezembro ? 'Bloqueado' : '—'}
+                        value={isDezembro ? '' : val}
+                        onChange={e => {
+                          if (isDezembro) return;
+                          const up = [...condutas];
+                          up[idx] = e.target.value;
+                          up[11] = '';
+                          setCondutas(up);
+                        }}
+                        className="ds-input num"
+                        style={{
+                          textAlign: 'center',
+                          fontWeight: '700',
+                          ...(isDezembro ? { background: '#f1f5f9', color: '#94a3b8', cursor: 'not-allowed', opacity: 0.75 } : {})
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
               <div style={{ padding: '14px', background: 'var(--track)', borderRadius: '12px', textAlign: 'center' }}>
                 <span className="label">MÉDIA DE CONDUTA (P1):</span>
                 <div className="big num" style={{ fontSize: '32px', color: 'var(--blue)' }}>{formatMil(mediaConduta)}</div>
-                <small style={{ color: 'var(--muted)' }}>{mesesPreenchidosCount} de 12 meses preenchidos</small>
+                <small style={{ color: 'var(--muted)' }}>Soma (Jan–Nov) ÷ 11 · {mesesPreenchidosCount} de 11 meses preenchidos</small>
               </div>
             </div>
             <div className="modal-footer">
               <button
                 className="ds-btn primary"
                 onClick={async () => {
+                  const condutasLimpa = sanitizarCondutas(condutas);
+                  setCondutas(condutasLimpa);
                   setIsCondutaModalOpen(false);
                   if (!isModoSimulacao) {
                     await salvarDadosCadete(cadeteRe, {
-                      ...montarResumoParaSync(notas, condutas, notaAdminInput),
-                      condutas
+                      ...montarResumoParaSync(notas, condutasLimpa, notaAdminInput),
+                      condutas: condutasLimpa
                     });
                   }
-                  showFeedback('✓ Notas de conduta salvas!');
+                  showFeedback('✓ Notas de conduta (Jan–Nov) salvas!');
                 }}
               >
                 {ICONS.check} Salvar Conduta
@@ -1547,7 +1591,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
                   <input type="checkbox" checked={pdfOpcoes.incluirConduta} onChange={e => setPdfOpcoes(p => ({ ...p, incluirConduta: e.target.checked }))} />
-                  <span>Incluir tabela de Conduta Escolar (12 meses)</span>
+                  <span>Incluir tabela de Conduta Escolar (Jan–Nov · ÷ 11)</span>
                 </label>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
                   <input type="checkbox" checked={pdfOpcoes.incluirAssinaturas} onChange={e => setPdfOpcoes(p => ({ ...p, incluirAssinaturas: e.target.checked }))} />
@@ -1601,7 +1645,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 />
                 <div>
                   <strong>Notas de Conduta Escolar (P1)</strong>
-                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{mesesPreenchidosCount} de 12 meses preenchidos</div>
+                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{mesesPreenchidosCount} de 11 meses (Jan–Nov) preenchidos</div>
                 </div>
               </label>
 
