@@ -416,8 +416,9 @@ export function parseSgeTexto(textoBruto, gradeTurma = [], notasAtuais = {}) {
     });
   }
 
-  // Estratégia A2: Detecção por blocos verticais com códigos numéricos (4000 a 7999)
-  const regexBlocoSge = /(?:^|\n)\s*([4567][0-9]{3})\s*\n+([A-ZÀ-Ú\s\d\-]{3,80})\n+([\s\S]*?)(?=(?:\n\s*[4567][0-9]{3}\s*\n)|(?:Av\.\s*Água\s*Fria)|$)/g;
+  // Estratégia A2: Detecção por blocos verticais com códigos numéricos (4000 a 7999, parando antes de 9999)
+  const regexBlocoSge = /(?:^|\n)\s*([45679][0-9]{3})\s*\n+([A-ZÀ-Ú\s\d\-]{3,80})\n+([\s\S]*?)(?=(?:\n\s*[45679][0-9]{3}\s*\n)|(?:Av\.\s*Água\s*Fria)|$)/g;
+  const temColunaMediaSge = /\bM[ée]dia\b/i.test(texto) || /Sistema de Gerenciamento Educacional/i.test(texto) || /Classifica[çc][ãa]o\s*\/\s*M[ée]d/i.test(texto);
   let matchBloco;
   let encontrouPorBloco = false;
 
@@ -428,6 +429,8 @@ export function parseSgeTexto(textoBruto, gradeTurma = [], notasAtuais = {}) {
       const nomeSge = matchBloco[2].trim();
       const conteudoNotas = matchBloco[3].trim();
 
+      // Ignorar Nota de Conduta (cód. 9999) pois está divergente no SGE da Administração
+      if (codSge === '9999' || normalizarNome(nomeSge) === 'NOTA DE CONDUTA') continue;
       if (codigosProcessados.has(codSge)) continue;
       codigosProcessados.add(codSge);
 
@@ -456,24 +459,48 @@ export function parseSgeTexto(textoBruto, gradeTurma = [], notasAtuais = {}) {
         else if (tipo === 'VF1' || tipo === 'VF2' || tipo === 'VF') notasObj.vf = valStr;
       }
 
-      // Se não encontrou links, capturar números decimais soltos
+      // Se não encontrou links (cópia em texto puro no Ctrl+A), capturar decimais ignorando a coluna final Média
       if (!teveLink) {
         const regexNumeros = /\b([0-9]+(?:[\.\,][0-9]{1,3}))\b/g;
-        const numeros = [];
+        const numerosBrutos = [];
         let mNum;
         while ((mNum = regexNumeros.exec(conteudoNotas)) !== null) {
-          numeros.push(mNum[1]);
+          const parsed = parseFloat(mNum[1].replace(',', '.'));
+          if (!isNaN(parsed) && parsed >= 0 && parsed <= 10.0) {
+            numerosBrutos.push(mNum[1]);
+          }
         }
 
-        // Descartar 0.000 da média provisória zerada do SGE
-        const notasValidas = numeros.filter(n => {
-          const parsed = parseFloat(n.replace(',', '.'));
-          return !isNaN(parsed) && parsed > 0.001;
-        });
+        // Remove coluna final de Média do SGE (seja 0.000 ou média calculada pelo SGE)
+        let avaliacoes = [...numerosBrutos];
+        if (avaliacoes.length > 0) {
+          const ultima = parseFloat(avaliacoes[avaliacoes.length - 1].replace(',', '.'));
+          if (ultima <= 0.001 || (temColunaMediaSge && avaliacoes.length >= 2)) {
+            avaliacoes = avaliacoes.slice(0, -1);
+          }
+        }
 
-        if (notasValidas.length >= 1) notasObj.vc1 = formatarNotaStr(notasValidas[0]);
-        if (notasValidas.length >= 2) notasObj.ve1 = formatarNotaStr(notasValidas[1]);
-        if (notasValidas.length >= 3) notasObj.vc2 = formatarNotaStr(notasValidas[2]);
+        // Filtrar eventuais zeros residuais
+        const notasValidas = avaliacoes.filter(n => parseFloat(n.replace(',', '.')) > 0.001);
+        const matchMat = encontrarMateriaCorrespondente(codSge, nomeSge, gradeTurma);
+        const matRef = matchMat?.materia;
+        const isMatEF = Boolean(matRef?.isEF || matRef?.tipo === 'EF' || matRef?.id === 'c2_ed_fisica_2');
+
+        if (isMatEF) {
+          if (notasValidas.length >= 1) notasObj.vc1 = formatarNotaStr(notasValidas[0]);
+          if (notasValidas.length >= 2) notasObj.vc2 = formatarNotaStr(notasValidas[1]);
+          if (notasValidas.length >= 3) notasObj.ve1 = formatarNotaStr(notasValidas[2]);
+          if (notasValidas.length >= 4) notasObj.ve2 = formatarNotaStr(notasValidas[3]);
+          if (notasValidas.length >= 5) notasObj.vf = formatarNotaStr(notasValidas[4]);
+        } else if (matRef?.tipo === '2VC') {
+          if (notasValidas.length >= 1) notasObj.vc1 = formatarNotaStr(notasValidas[0]);
+          if (notasValidas.length >= 2) notasObj.vc2 = formatarNotaStr(notasValidas[1]);
+          if (notasValidas.length >= 3) notasObj.vf = formatarNotaStr(notasValidas[2]);
+        } else {
+          if (notasValidas.length >= 1) notasObj.vc1 = formatarNotaStr(notasValidas[0]);
+          if (notasValidas.length >= 2) notasObj.ve1 = formatarNotaStr(notasValidas[1]);
+          if (notasValidas.length >= 3) notasObj.vf = formatarNotaStr(notasValidas[2]);
+        }
       }
 
       itensLidosSge.push({
