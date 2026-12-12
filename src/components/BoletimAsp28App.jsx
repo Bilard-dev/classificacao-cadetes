@@ -821,23 +821,24 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         </div>
       ) : (
         <>
-          {/* ATALHO RÁPIDO EM DESTAQUE (IMPORTAR SGE + DOCUMENTO COMPROBATÓRIO) */}
+          {/* ATALHO RÁPIDO CENTRALIZADO EM DESTAQUE (IMPORTAR SGE + CONDUTA + PDF COMPROBATÓRIO) */}
           <div style={{
-            background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.05) 0%, rgba(5, 150, 105, 0.07) 100%)',
-            border: '1px solid #cbd5e1',
-            borderRadius: '16px',
-            padding: '12px 16px',
+            background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.06) 0%, rgba(5, 150, 105, 0.08) 100%)',
+            border: '1.5px solid #cbd5e1',
+            borderRadius: '18px',
+            padding: '16px 20px',
+            boxShadow: '0 4px 14px rgba(14, 53, 104, 0.06)',
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap'
+            textAlign: 'center',
+            gap: '12px'
           }}>
-            <div style={{ fontSize: '12.5px', color: '#1e293b', lineHeight: '1.4' }}>
+            <div style={{ fontSize: '13.5px', color: '#0f172a', lineHeight: '1.45' }}>
               <strong>Passo a passo rápido:</strong>{' '}
-              <span>1) Importe sua tabela do SGE</span> · <span>2) Confira sua Conduta (P1)</span> · <span>3) Baixe seu PDF comprobatório</span>
+              <span>1) Importe sua tabela do SGE</span> · <span>2) Lance sua Conduta (P1 · Jan–Nov)</span> · <span>3) Baixe seu PDF comprobatório</span>
             </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', flexWrap: 'wrap', width: '100%' }}>
               <button
                 type="button"
                 className="ds-btn success"
@@ -847,18 +848,44 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                   setSgeResultado(null);
                   setIsSgeModalOpen(true);
                 }}
-                style={{ fontWeight: '700', fontSize: '12.5px', padding: '8px 14px' }}
+                style={{
+                  fontWeight: '800',
+                  fontSize: '14px',
+                  padding: '11px 22px',
+                  boxShadow: '0 4px 12px rgba(5, 150, 105, 0.24)'
+                }}
               >
                 📥 1. Importar do SGE
+              </button>
+              <button
+                type="button"
+                className="ds-btn"
+                onClick={() => setIsCondutaModalOpen(true)}
+                style={{
+                  fontWeight: '700',
+                  fontSize: '14px',
+                  padding: '11px 20px',
+                  background: '#ffffff',
+                  border: '1.5px solid #0e3568',
+                  color: '#0e3568',
+                  boxShadow: '0 2px 8px rgba(14, 53, 104, 0.08)'
+                }}
+              >
+                {ICONS.edit} 2. Lançar Conduta (P1)
               </button>
               <button
                 type="button"
                 className="ds-btn primary"
                 onClick={() => handleGerarPdf('download')}
                 disabled={pdfLoading}
-                style={{ fontWeight: '700', fontSize: '12.5px', padding: '8px 14px' }}
+                style={{
+                  fontWeight: '800',
+                  fontSize: '14px',
+                  padding: '11px 22px',
+                  boxShadow: '0 4px 12px rgba(29, 78, 216, 0.24)'
+                }}
               >
-                {ICONS.file} {pdfLoading ? 'Gerando PDF...' : '2. Baixar PDF Comprobatório'}
+                {ICONS.file} {pdfLoading ? 'Gerando PDF...' : '3. Baixar PDF Comprobatório'}
               </button>
             </div>
           </div>
