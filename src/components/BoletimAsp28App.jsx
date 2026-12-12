@@ -322,18 +322,46 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     };
   }, [notaAdminInput, calculos.notaPeriodo]);
 
+  // Helper puro para computar resumo atualizado (P2, P1, Média 2º CFO, contagem de matérias e meses)
+  const montarResumoParaSync = (notasObj = notas, condutasArr = condutas, notaAdminStr = notaAdminInput) => {
+    let somaMf = 0;
+    let countMat = 0;
+    MATERIAS_2CFO.forEach(m => {
+      const ap = calcularAproveitamento(m, notasObj[m.id] || {});
+      if (ap.mf !== null) {
+        somaMf += ap.mf;
+        countMat++;
+      }
+    });
+    const p2Val = countMat > 0 ? somaMf / countMat : 0.0;
+    const condValidas = (condutasArr || []).map(parseNota).filter(v => v !== null);
+    const p1Val = condValidas.length > 0 ? condValidas.reduce((a, b) => a + b, 0) / condValidas.length : 0.0;
+    const media2CfoVal = (2 * p2Val + 1 * p1Val) / 3;
+    const admNum = parseNota(notaAdminStr);
+    const difVal = admNum !== null ? media2CfoVal - admNum : null;
+    const statusConf = admNum === null ? 'aguardando' : (Math.abs(difVal) > 0.002 ? 'divergencia' : 'conferido_ok');
+
+    return {
+      qra: cadete.qra || '',
+      nome: cadete.nome,
+      materiasPreenchidas: countMat,
+      mesesConduta: condValidas.length,
+      notaP2: p2Val.toFixed(3),
+      notaP1: p1Val.toFixed(3),
+      notaCalculada2Cfo: media2CfoVal.toFixed(3),
+      ...(difVal !== null ? { diferenca: difVal.toFixed(3) } : {}),
+      statusConferencia: statusConf
+    };
+  };
+
   // Persistência em segundo plano (debounce para digitação fluida)
-  const agendarSync = (payloadExtra) => {
+  const agendarSync = (notasAlvo, condutasAlvo, notaAdminAlvo, payloadExtra = {}) => {
     if (isModoSimulacao) return;
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     syncTimerRef.current = setTimeout(() => {
+      const resumoSync = montarResumoParaSync(notasAlvo, condutasAlvo, notaAdminAlvo);
       salvarDadosCadete(cadeteRe, {
-        nome: cadete.nome,
-        notaP2: calculos.mediaIntelectual.toFixed(3),
-        notaP1: calculos.mediaConduta.toFixed(3),
-        notaCalculada2Cfo: calculos.notaPeriodo.toFixed(3),
-        diferenca: auditoria.diferenca !== null ? auditoria.diferenca.toFixed(3) : undefined,
-        statusConferencia: auditoria.status,
+        ...resumoSync,
         ...payloadExtra
       });
     }, 350);
@@ -349,7 +377,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         }
       };
       if (!isModoSimulacao) {
-        agendarSync({ notas: updated });
+        agendarSync(updated, condutas, notaAdminInput, { notas: updated });
       }
       return updated;
     });
@@ -358,7 +386,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const handleAtualizarNotaAdmin = (val) => {
     setNotaAdminInput(val);
     if (!isModoSimulacao) {
-      agendarSync({ notaAdminManual: val });
+      agendarSync(notas, condutas, val, { notaAdminManual: val });
     }
   };
 
@@ -380,7 +408,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           ef_sem2_ve: tafValues.sem2_ve || ''
         }
       };
-      if (!isModoSimulacao) agendarSync({ notas: updated });
+      if (!isModoSimulacao) agendarSync(updated, condutas, notaAdminInput, { notas: updated });
       return updated;
     });
     setIsTafModalOpen(false);
@@ -457,7 +485,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     setUltimaSyncSge(agoraIso);
     setIsSgeModalOpen(false);
     await salvarDadosCadete(cadeteRe, {
-      nome: cadete.nome,
+      ...montarResumoParaSync(novasNotas, condutas, notaAdminInput),
       notas: novasNotas,
       ultimaSincronizacaoSge: agoraIso
     });
@@ -552,23 +580,29 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   // Limpar Notas com confirmação obrigatória
   const handleConfirmarLimparNotas = async () => {
     if ((!limparOpcoes.intelectuais && !limparOpcoes.conduta) || !confirmacaoLimpar) return;
-    const payload = { nome: cadete.nome };
+    let proxNotas = notas;
+    let proxCondutas = condutas;
+    const payload = {};
     const partes = [];
 
     if (limparOpcoes.intelectuais) {
+      proxNotas = {};
       setNotas({});
       setTafValues({ sem1_vc: '', sem1_ve: '', taf1: '', sem2_vc: '', sem2_ve: '', taf2: '' });
       payload.notas = {};
       partes.push('notas intelectuais');
     }
     if (limparOpcoes.conduta) {
-      const vazias = Array(12).fill('');
-      setCondutas(vazias);
-      payload.condutas = vazias;
+      proxCondutas = Array(12).fill('');
+      setCondutas(proxCondutas);
+      payload.condutas = proxCondutas;
       partes.push('notas de conduta escolar');
     }
     if (!isModoSimulacao) {
-      await salvarDadosCadete(cadeteRe, payload);
+      await salvarDadosCadete(cadeteRe, {
+        ...montarResumoParaSync(proxNotas, proxCondutas, notaAdminInput),
+        ...payload
+      });
     }
     setIsLimparModalOpen(false);
     setConfirmacaoLimpar(false);
@@ -636,20 +670,29 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const handleRestaurarBackup = async () => {
     if (!backupUploadData?.rawPayload) return;
     const { rawPayload } = backupUploadData;
-    const novosDados = { nome: cadete.nome };
+    let proxNotas = notas;
+    let proxCondutas = condutas;
+    let proxAdmin = notaAdminInput;
+    const novosDados = {};
     if (rawPayload.notas) {
+      proxNotas = rawPayload.notas;
       setNotas(rawPayload.notas);
       novosDados.notas = rawPayload.notas;
     }
     if (Array.isArray(rawPayload.condutas) && rawPayload.condutas.length === 12) {
+      proxCondutas = rawPayload.condutas;
       setCondutas(rawPayload.condutas);
       novosDados.condutas = rawPayload.condutas;
     }
     if (rawPayload.notaAdminInput !== undefined) {
+      proxAdmin = rawPayload.notaAdminInput;
       setNotaAdminInput(rawPayload.notaAdminInput);
       novosDados.notaAdminManual = rawPayload.notaAdminInput;
     }
-    await salvarDadosCadete(cadeteRe, novosDados);
+    await salvarDadosCadete(cadeteRe, {
+      ...montarResumoParaSync(proxNotas, proxCondutas, proxAdmin),
+      ...novosDados
+    });
     setBackupUploadData(null);
     setIsBackupModalOpen(false);
     showFeedback('✓ Backup restaurado com sucesso!');
@@ -1258,7 +1301,12 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 className="ds-btn primary"
                 onClick={async () => {
                   setIsCondutaModalOpen(false);
-                  if (!isModoSimulacao) await salvarDadosCadete(cadeteRe, { nome: cadete.nome, condutas });
+                  if (!isModoSimulacao) {
+                    await salvarDadosCadete(cadeteRe, {
+                      ...montarResumoParaSync(notas, condutas, notaAdminInput),
+                      condutas
+                    });
+                  }
                   showFeedback('✓ Notas de conduta salvas!');
                 }}
               >

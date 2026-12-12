@@ -1,11 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { formatarRe, normalizarReDigits } from '../data/asp28Roster';
 import {
   importarListaTurmaAdmin,
   listarConferenciasAdmin,
+  listarRankingProvisorioAdmin,
   obterRosterLocal
 } from '../services/asp28Service';
 import { isSupabaseAtivo } from '../services/supabaseClient';
+
+function formatMil(v) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return Number(v).toFixed(3).replace('.', ',');
+}
 
 function parseListaTexto(texto) {
   if (!texto || !texto.trim()) return [];
@@ -14,11 +20,9 @@ function parseListaTexto(texto) {
   const seen = new Set();
 
   for (const linha of linhas) {
-    // Ignorar cabeçalho
     const up = linha.toUpperCase();
     if ((up.includes('RE') && up.includes('NOME')) || up.startsWith('COD')) continue;
 
-    // Suporta TAB, ; ou múltiplos espaços
     let partes = linha.includes('\t')
       ? linha.split('\t').map(p => p.trim())
       : linha.includes(';')
@@ -55,7 +59,6 @@ function parseListaTexto(texto) {
       }
     }
 
-    // Se vieram 2 colunas de texto (QRA e Nome Completo), a segunda é o Nome Completo e a primeira o QRA
     const qra = textos.length >= 2 ? textos[0] : '';
     const nome = textos.length >= 2 ? textos[1] : (textos[0] || '');
 
@@ -76,10 +79,22 @@ function parseListaTexto(texto) {
 }
 
 export default function AdminAsp28Panel({ onSairAdmin }) {
+  const [abaAdmin, setAbaAdmin] = useState('ranking'); // 'ranking' | 'faltam' | 'divergencias' | 'base'
+  const [rankingData, setRankingData] = useState({
+    ranking: [],
+    pendentes: [],
+    todos: [],
+    resumo: { totalTurma: 198, completos: 0, parciais: 0, naoIniciaram: 198, comAlgumLancamento: 0, faltamCompletar: 198 }
+  });
+  const [filtroRanking, setFiltroRanking] = useState('todos'); // 'todos' | 'completos'
+  const [filtroFaltam, setFiltroFaltam] = useState('todos'); // 'todos' | 'nao_iniciou' | 'parcial'
+  const [buscaRanking, setBuscaRanking] = useState('');
+  const [buscaFaltam, setBuscaFaltam] = useState('');
+
   const [textoImportacao, setTextoImportacao] = useState('');
   const [roster, setRoster] = useState(() => obterRosterLocal());
   const [conferencias, setConferencias] = useState([]);
-  const [filtroConf, setFiltroConf] = useState('todos'); // 'todos' | 'divergencia' | 'conferido_ok'
+  const [filtroConf, setFiltroConf] = useState('todos');
   const [buscaRoster, setBuscaRoster] = useState('');
   const [statusMsg, setStatusMsg] = useState(null);
   const [carregando, setCarregando] = useState(false);
@@ -87,8 +102,12 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
   const carregarDadosAdmin = async () => {
     setCarregando(true);
     try {
-      const { itens } = await listarConferenciasAdmin();
-      setConferencias(itens || []);
+      const [confRes, rankRes] = await Promise.all([
+        listarConferenciasAdmin(),
+        listarRankingProvisorioAdmin()
+      ]);
+      setConferencias(confRes.itens || []);
+      setRankingData(rankRes);
       setRoster(obterRosterLocal());
     } finally {
       setCarregando(false);
@@ -99,26 +118,134 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     carregarDadosAdmin();
   }, []);
 
+  const rankingFiltrado = useMemo(() => {
+    let base = rankingData.ranking || [];
+    if (filtroRanking === 'completos') {
+      base = base.filter(c => c.situacaoPreenchimento === 'completo');
+    }
+    if (buscaRanking.trim()) {
+      const b = buscaRanking.toLowerCase();
+      base = base.filter(c =>
+        String(c.nome).toLowerCase().includes(b) ||
+        String(c.qra).toLowerCase().includes(b) ||
+        String(c.re).toLowerCase().includes(b)
+      );
+    }
+    return base;
+  }, [rankingData.ranking, filtroRanking, buscaRanking]);
+
+  const pendentesFiltrados = useMemo(() => {
+    let base = rankingData.pendentes || [];
+    if (filtroFaltam === 'nao_iniciou') {
+      base = base.filter(c => c.situacaoPreenchimento === 'pendente');
+    } else if (filtroFaltam === 'parcial') {
+      base = base.filter(c => c.situacaoPreenchimento === 'parcial');
+    }
+    if (buscaFaltam.trim()) {
+      const b = buscaFaltam.toLowerCase();
+      base = base.filter(c =>
+        String(c.nome).toLowerCase().includes(b) ||
+        String(c.qra).toLowerCase().includes(b) ||
+        String(c.re).toLowerCase().includes(b)
+      );
+    }
+    return base;
+  }, [rankingData.pendentes, filtroFaltam, buscaFaltam]);
+
+  const handleCopiarListaFaltamWhatsApp = async () => {
+    const lista = pendentesFiltrados;
+    if (lista.length === 0) {
+      setStatusMsg({ tipo: 'success', msg: 'Todos os cadetes filtrados já completaram o preenchimento!' });
+      return;
+    }
+    const linhas = lista.map((c, i) => {
+      const statusTxt = c.situacaoPreenchimento === 'parcial'
+        ? `Parcial (${c.materiasPreenchidas}/29 mat · ${c.mesesConduta}m P1)`
+        : 'Não iniciou';
+      return `${i + 1}. ${c.qra || c.nome} (${c.re}) — ${statusTxt}`;
+    });
+    const textoFinal = `*PENDENTES DE PREENCHIMENTO — ASPIRANTES 2028 (${lista.length} cadetes):*\n\n${linhas.join('\n')}`;
+    try {
+      await navigator.clipboard.writeText(textoFinal);
+      setStatusMsg({ tipo: 'success', msg: `✓ Lista com ${lista.length} cadetes pendentes copiada! Basta colar no WhatsApp da turma.` });
+    } catch {
+      setStatusMsg({ tipo: 'error', msg: 'Não foi possível copiar automaticamente. Verifique permissão da área de transferência.' });
+    }
+  };
+
+  const handleExportarRankingExcel = async () => {
+    try {
+      const ExcelJS = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const wsRank = workbook.addWorksheet('Ranking Provisório 2º CFO');
+      wsRank.addRow([
+        'Pos. Provisória', 'RE', 'QRA', 'Nome Completo', 'Matérias (de 29)', 'Conduta (de 12m)',
+        'Média Intelectual (P2)', 'Conduta (P1)', 'Média Final 2º CFO', 'Nota Admin 2º CFO', 'Diferença', 'Situação'
+      ]);
+      rankingFiltrado.forEach(c => {
+        wsRank.addRow([
+          `${c.posProvisoria}º`,
+          c.re,
+          c.qra || '—',
+          c.nome,
+          c.materiasPreenchidas,
+          c.mesesConduta,
+          c.p2 !== null ? formatMil(c.p2) : '—',
+          c.p1 !== null ? formatMil(c.p1) : '—',
+          c.media2Cfo !== null ? formatMil(c.media2Cfo) : '—',
+          c.notaAdmin !== null ? formatMil(c.notaAdmin) : '—',
+          c.diferenca !== null ? formatMil(c.diferenca) : '—',
+          c.situacaoPreenchimento === 'completo' ? 'Completo' : 'Parcial'
+        ]);
+      });
+
+      const wsPend = workbook.addWorksheet('Quem Falta Preencher');
+      wsPend.addRow(['RE', 'QRA', 'Nome Completo', 'Matérias Preenchidas', 'Meses Conduta', 'Status']);
+      (rankingData.pendentes || []).forEach(c => {
+        wsPend.addRow([
+          c.re,
+          c.qra || '—',
+          c.nome,
+          c.materiasPreenchidas,
+          c.mesesConduta,
+          c.situacaoPreenchimento === 'parcial' ? 'Parcial' : 'Não iniciou'
+        ]);
+      });
+
+      const buf = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ranking_provisorio_asp28_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatusMsg({ tipo: 'success', msg: '✓ Planilha do Ranking Provisório e Pendentes exportada!' });
+    } catch {
+      setStatusMsg({ tipo: 'error', msg: 'Erro ao gerar planilha Excel.' });
+    }
+  };
+
   const handleImportarTexto = async () => {
     const lista = parseListaTexto(textoImportacao);
     if (lista.length === 0) {
-      setStatusMsg({ tipo: 'error', msg: 'Nenhum cadete identificado. Use o formato: RE [TAB ou ;] Nome Completo [TAB ou ;] Nota Admin (opcional).' });
+      setStatusMsg({ tipo: 'error', msg: 'Nenhum cadete identificado. Use: RE ; QRA (opcional) ; Nome Completo ; Nota Admin (opcional).' });
       return;
     }
 
     setCarregando(true);
     const res = await importarListaTurmaAdmin(lista);
-    setRoster(obterRosterLocal());
+    await carregarDadosAdmin();
     setTextoImportacao('');
     setCarregando(false);
     setStatusMsg({
       tipo: 'success',
-      msg: `✓ ${res.total} cadete(s) da Turma Asp 28 carregado(s) ${res.remoto ? 'no Supabase e localmente' : 'localmente'}!`
+      msg: `✓ ${res.total} cadete(s) da Turma Asp 28 atualizado(s) ${res.remoto ? 'no Supabase e localmente' : 'localmente'}!`
     });
   };
 
   const handleImportarExcel = async (e) => {
-    const file = e.target.files && e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
     try {
       setCarregando(true);
@@ -141,7 +268,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         return;
       }
       const res = await importarListaTurmaAdmin(lista);
-      setRoster(obterRosterLocal());
+      await carregarDadosAdmin();
       setStatusMsg({
         tipo: 'success',
         msg: `✓ Planilha importada: ${res.total} cadetes atualizados ${res.remoto ? '(Supabase + local)' : '(local)'}!`
@@ -154,7 +281,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     }
   };
 
-  const handleExportarRelatorioExcel = async () => {
+  const handleExportarRelatorioDivergencias = async () => {
     try {
       const ExcelJS = await import('exceljs');
       const workbook = new ExcelJS.Workbook();
@@ -178,10 +305,10 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `relatorio_conferencias_asp28_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `divergencias_asp28_${new Date().toISOString().slice(0, 10)}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch (err) {
+    } catch {
       setStatusMsg({ tipo: 'error', msg: 'Erro ao exportar relatório Excel.' });
     }
   };
@@ -202,13 +329,14 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
   });
 
   const totalDivergencias = conferencias.filter(c => c.status === 'divergencia').length;
+  const { resumo } = rankingData;
 
   return (
     <div className="wrap" style={{ paddingTop: '24px', paddingBottom: '40px' }}>
-      <div className="top" style={{ marginBottom: '16px' }}>
+      <div className="top" style={{ marginBottom: '4px' }}>
         <div>
-          <span className="pill" style={{ marginBottom: '6px' }}>⚙️ Administração Provisória · Turma Asp 28 (2º CFO)</span>
-          <h2 style={{ margin: '4px 0 0', fontSize: '22px' }}>Gestão da Lista Oficial & Conferências</h2>
+          <span className="pill" style={{ marginBottom: '6px' }}>⚙️ Administração · Turma Aspirantes 2028 (2º CFO)</span>
+          <h2 style={{ margin: '4px 0 0', fontSize: '22px' }}>Ranking Provisório, Pendentes & Conferências</h2>
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
           <span className="pill" style={{ fontSize: '12px' }}>
@@ -218,7 +346,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
             ↻ Atualizar
           </button>
           <button type="button" className="ds-btn primary" onClick={onSairAdmin}>
-            ← Voltar para Tela de Login
+            ← Voltar para Login
           </button>
         </div>
       </div>
@@ -227,7 +355,6 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         <div style={{
           padding: '12px 16px',
           borderRadius: '12px',
-          marginBottom: '16px',
           background: statusMsg.tipo === 'error' ? '#fef2f2' : '#ecfdf5',
           border: `1px solid ${statusMsg.tipo === 'error' ? '#fecaca' : '#a7f3d0'}`,
           color: statusMsg.tipo === 'error' ? '#991b1b' : '#065f46',
@@ -238,83 +365,247 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', marginBottom: '20px' }}>
-        {/* Card Importar Lista Asp 28 */}
-        <section className="panel" style={{ padding: '18px' }}>
-          <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>📋 Carregar Lista dos Aspirantes 2028</h3>
-          <p style={{ margin: '0 0 12px', fontSize: '12.5px', color: 'var(--muted)', lineHeight: '1.45' }}>
-            Cole linhas do Excel/texto no formato <code>RE ; Nome Completo ; Nota Admin 2º CFO</code> (a nota é opcional) ou envie uma planilha <code>.xlsx</code>.
-          </p>
+      {/* KPIs DE PREENCHIMENTO DA TURMA */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
+        <div className="panel" style={{ padding: '14px 16px' }}>
+          <div className="label">Total Asp 28</div>
+          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: 'var(--ink)' }}>{resumo.totalTurma}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>Cadetes na lista oficial</small>
+        </div>
+        <div className="panel" style={{ padding: '14px 16px', borderColor: '#bbf7d0' }}>
+          <div className="label" style={{ color: '#047857' }}>Completos</div>
+          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#047857' }}>{resumo.completos}</div>
+          <small style={{ color: '#059669', fontSize: '11.5px' }}>29/29 matérias + Conduta P1</small>
+        </div>
+        <div className="panel" style={{ padding: '14px 16px', borderColor: '#bfdbfe' }}>
+          <div className="label" style={{ color: '#1d4ed8' }}>Com Lançamentos</div>
+          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#1d4ed8' }}>{resumo.comAlgumLancamento}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>{resumo.parciais} parciais em andamento</small>
+        </div>
+        <div className="panel" style={{ padding: '14px 16px', borderColor: '#fde68a' }}>
+          <div className="label" style={{ color: '#b45309' }}>Faltam Completar</div>
+          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: '#b45309' }}>{resumo.faltamCompletar}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>{resumo.naoIniciaram} ainda não iniciaram</small>
+        </div>
+        <div className="panel" style={{ padding: '14px 16px', borderColor: totalDivergencias > 0 ? '#fecaca' : 'var(--line)' }}>
+          <div className="label" style={{ color: totalDivergencias > 0 ? '#dc2626' : 'var(--muted)' }}>Divergências</div>
+          <div className="num" style={{ fontSize: '28px', fontWeight: '800', color: totalDivergencias > 0 ? '#dc2626' : 'var(--ink)' }}>{totalDivergencias}</div>
+          <small style={{ color: 'var(--muted)', fontSize: '11.5px' }}>Apontadas contra a Admin</small>
+        </div>
+      </div>
 
-          <textarea
-            rows={6}
-            className="ds-input"
-            placeholder={'252612-3\tTHIAGO RIBEIRO BILARD DOS SANTOS\t9,653\n220033-3\tLUCAS DA SILVA BASTOS TEIXEIRA\t9,755'}
-            value={textoImportacao}
-            onChange={e => setTextoImportacao(e.target.value)}
-            style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', padding: '10px', marginBottom: '10px' }}
-          />
+      {/* NAVEGAÇÃO DE ABAS DO ADMIN */}
+      <div className="tabs">
+        <button className="tab" aria-selected={abaAdmin === 'ranking'} onClick={() => setAbaAdmin('ranking')}>
+          🏆 Ranking Provisório ({rankingData.ranking.length})
+        </button>
+        <button className="tab" aria-selected={abaAdmin === 'faltam'} onClick={() => setAbaAdmin('faltam')}>
+          ⏳ Quem Falta ({resumo.faltamCompletar})
+        </button>
+        <button className="tab" aria-selected={abaAdmin === 'divergencias'} onClick={() => setAbaAdmin('divergencias')}>
+          🚨 Conferências & Divergências ({conferencias.length})
+        </button>
+        <button className="tab" aria-selected={abaAdmin === 'base'} onClick={() => setAbaAdmin('base')}>
+          📋 Lista Base ({roster.length})
+        </button>
+      </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button type="button" className="ds-btn primary" onClick={handleImportarTexto} disabled={carregando}>
-              ✓ Importar Texto Colado
-            </button>
-            <label className="ds-btn" style={{ cursor: 'pointer' }}>
-              📤 Enviar Planilha (.xlsx)
-              <input type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={handleImportarExcel} />
-            </label>
+      {/* ABA 1: RANKING PROVISÓRIO (SOMENTE NOTAS FINAIS, SEM MATÉRIAS INDIVIDUAIS) */}
+      {abaAdmin === 'ranking' && (
+        <section className="panel">
+          <div className="row" style={{ marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button className="f" aria-pressed={filtroRanking === 'todos'} onClick={() => setFiltroRanking('todos')}>
+                Todos que lançaram ({rankingData.ranking.length})
+              </button>
+              <button className="f" aria-pressed={filtroRanking === 'completos'} onClick={() => setFiltroRanking('completos')}>
+                ✓ Somente Completos ({resumo.completos})
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                className="ds-input"
+                placeholder="Buscar RE, QRA ou Nome..."
+                value={buscaRanking}
+                onChange={e => setBuscaRanking(e.target.value)}
+                style={{ width: '230px' }}
+              />
+              <button type="button" className="ds-btn primary" onClick={handleExportarRankingExcel}>
+                📊 Exportar Ranking (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <div style={{ overflowX: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+            {rankingFiltrado.length === 0 ? (
+              <div style={{ padding: '32px', textAlign: 'center', color: 'var(--muted)', fontSize: '13px' }}>
+                Nenhum cadete lançou notas ainda{filtroRanking === 'completos' ? ' com preenchimento completo (29/29 + Conduta)' : ''}.
+              </div>
+            ) : (
+              <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+                <thead>
+                  <tr>
+                    <th>Pos.</th>
+                    <th>RE</th>
+                    <th>QRA</th>
+                    <th>Nome Completo</th>
+                    <th>Preenchimento</th>
+                    <th>P2 (Intelect.)</th>
+                    <th>P1 (Conduta)</th>
+                    <th>Média 2º CFO</th>
+                    <th>Admin / Dif.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rankingFiltrado.map(c => (
+                    <tr key={c.re}>
+                      <td className="num" style={{ fontWeight: '800', color: 'var(--blue)' }}>{c.posProvisoria}º</td>
+                      <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                      <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
+                      <td>{c.nome}</td>
+                      <td>
+                        <span className={`chip ${c.situacaoPreenchimento === 'completo' ? 'ok' : 'warn'}`} style={{ fontSize: '11px' }}>
+                          {c.materiasPreenchidas}/29 mat · {c.mesesConduta}/12m
+                        </span>
+                      </td>
+                      <td className="num">{formatMil(c.p2)}</td>
+                      <td className="num">{formatMil(c.p1)}</td>
+                      <td className="num" style={{ fontWeight: '800', fontSize: '14px', color: 'var(--ink)' }}>
+                        {formatMil(c.media2Cfo)}
+                      </td>
+                      <td className="num">
+                        {c.notaAdmin !== null ? (
+                          <span>
+                            {formatMil(c.notaAdmin)}{' '}
+                            <strong style={{ color: Math.abs(c.diferenca || 0) > 0.002 ? '#dc2626' : '#059669' }}>
+                              ({c.diferenca > 0 ? '+' : ''}{formatMil(c.diferenca)})
+                            </strong>
+                          </span>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
+      )}
 
-        {/* Card Resumo de Divergências */}
-        <section className="panel" style={{ padding: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <h3 style={{ margin: 0, fontSize: '16px' }}>🚨 Registros de Conferência & Divergências</h3>
-            <button type="button" className="ds-btn" onClick={handleExportarRelatorioExcel} style={{ fontSize: '12px' }}>
-              📊 Exportar .xlsx
+      {/* ABA 2: QUEM FALTA PREENCHER */}
+      {abaAdmin === 'faltam' && (
+        <section className="panel">
+          <div className="row" style={{ marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button className="f" aria-pressed={filtroFaltam === 'todos'} onClick={() => setFiltroFaltam('todos')}>
+                Todos pendentes ({resumo.faltamCompletar})
+              </button>
+              <button className="f" aria-pressed={filtroFaltam === 'nao_iniciou'} onClick={() => setFiltroFaltam('nao_iniciou')}>
+                Não iniciaram ({resumo.naoIniciaram})
+              </button>
+              <button className="f" aria-pressed={filtroFaltam === 'parcial'} onClick={() => setFiltroFaltam('parcial')}>
+                Parciais ({resumo.parciais})
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                className="ds-input"
+                placeholder="Buscar RE, QRA ou Nome..."
+                value={buscaFaltam}
+                onChange={e => setBuscaFaltam(e.target.value)}
+                style={{ width: '220px' }}
+              />
+              <button type="button" className="ds-btn success" onClick={handleCopiarListaFaltamWhatsApp}>
+                📋 Copiar Lista p/ WhatsApp
+              </button>
+            </div>
+          </div>
+
+          <div style={{ maxHeight: '460px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+            <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+              <thead>
+                <tr>
+                  <th>RE</th>
+                  <th>QRA</th>
+                  <th>Nome Completo</th>
+                  <th>Matérias</th>
+                  <th>Conduta P1</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendentesFiltrados.map(c => (
+                  <tr key={c.re}>
+                    <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                    <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
+                    <td>{c.nome}</td>
+                    <td className="num">{c.materiasPreenchidas} / 29</td>
+                    <td className="num">{c.mesesConduta} / 12m</td>
+                    <td>
+                      <span className={`chip ${c.situacaoPreenchimento === 'parcial' ? 'warn' : ''}`} style={{ fontSize: '11px' }}>
+                        {c.situacaoPreenchimento === 'parcial' ? 'Parcial (incompleto)' : 'Não iniciou'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* ABA 3: CONFERÊNCIAS & DIVERGÊNCIAS */}
+      {abaAdmin === 'divergencias' && (
+        <section className="panel">
+          <div className="row" style={{ marginBottom: '12px' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button className="f" aria-pressed={filtroConf === 'todos'} onClick={() => setFiltroConf('todos')}>
+                Todos ({conferencias.length})
+              </button>
+              <button className="f" aria-pressed={filtroConf === 'divergencia'} onClick={() => setFiltroConf('divergencia')}>
+                ⚠️ Divergências ({totalDivergencias})
+              </button>
+              <button className="f" aria-pressed={filtroConf === 'conferido_ok'} onClick={() => setFiltroConf('conferido_ok')}>
+                ✓ Conferidos OK ({conferencias.length - totalDivergencias})
+              </button>
+            </div>
+            <button type="button" className="ds-btn" onClick={handleExportarRelatorioDivergencias}>
+              📊 Exportar Divergências (.xlsx)
             </button>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button className="f" aria-pressed={filtroConf === 'todos'} onClick={() => setFiltroConf('todos')}>
-              Todos ({conferencias.length})
-            </button>
-            <button className="f" aria-pressed={filtroConf === 'divergencia'} onClick={() => setFiltroConf('divergencia')}>
-              ⚠️ Divergências ({totalDivergencias})
-            </button>
-            <button className="f" aria-pressed={filtroConf === 'conferido_ok'} onClick={() => setFiltroConf('conferido_ok')}>
-              ✓ Conferidos OK ({conferencias.length - totalDivergencias})
-            </button>
-          </div>
-
-          <div style={{ maxHeight: '240px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+          <div style={{ overflowX: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
             {conferenciasFiltradas.length === 0 ? (
-              <div style={{ padding: '20px', textAlign: 'center', fontSize: '12.5px', color: 'var(--muted)' }}>
+              <div style={{ padding: '28px', textAlign: 'center', fontSize: '13px', color: 'var(--muted)' }}>
                 Nenhum registro de conferência recebido ainda.
               </div>
             ) : (
-              <table className="rank-table" style={{ width: '100%', fontSize: '12px' }}>
+              <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
                 <thead>
                   <tr>
-                    <th>Cadete / RE</th>
+                    <th>RE</th>
+                    <th>Cadete</th>
                     <th>Calculado</th>
                     <th>Admin</th>
                     <th>Dif.</th>
+                    <th>Observação</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {conferenciasFiltradas.map((c, idx) => (
                     <tr key={c.id || idx}>
-                      <td>
-                        <div style={{ fontWeight: '700' }}>{c.nome_completo}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--muted)' }}>{c.re}</div>
-                      </td>
+                      <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                      <td style={{ fontWeight: '700' }}>{c.nome_completo}</td>
                       <td className="num">{c.nota_calculada_2cfo ?? '—'}</td>
                       <td className="num">{c.nota_admin_2cfo ?? '—'}</td>
                       <td className="num" style={{ fontWeight: '700', color: c.status === 'divergencia' ? '#dc2626' : '#059669' }}>
                         {c.diferenca ?? '—'}
                       </td>
+                      <td style={{ fontSize: '11.5px', color: 'var(--muted)' }}>{c.justificativa || '—'}</td>
                       <td>
                         <span className={`chip ${c.status === 'divergencia' ? 'warn' : 'ok'}`} style={{ fontSize: '10.5px' }}>
                           {c.status === 'divergencia' ? 'Divergência' : 'Confere'}
@@ -327,46 +618,74 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
             )}
           </div>
         </section>
-      </div>
+      )}
 
-      {/* Lista Pré-Cadastrada Atual */}
-      <section className="panel" style={{ padding: '18px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
-          <h3 style={{ margin: 0, fontSize: '16px' }}>👥 Cadetes Cadastrados na Base ({roster.length})</h3>
-          <input
-            type="text"
-            className="ds-input"
-            placeholder="Filtrar por RE, QRA ou Nome..."
-            value={buscaRoster}
-            onChange={e => setBuscaRoster(e.target.value)}
-            style={{ maxWidth: '280px' }}
-          />
+      {/* ABA 4: LISTA BASE & IMPORTAÇÃO DE NOTAS DA ADMINISTRAÇÃO */}
+      {abaAdmin === 'base' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <section className="panel" style={{ padding: '18px' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: '16px' }}>📋 Atualizar Lista ou Notas Divulgadas pela Administração</h3>
+            <p style={{ margin: '0 0 12px', fontSize: '12.5px', color: 'var(--muted)', lineHeight: '1.45' }}>
+              Cole linhas do Excel/texto no formato <code>RE ; QRA (opcional) ; Nome Completo ; Nota Admin 2º CFO</code> ou envie uma planilha <code>.xlsx</code>.
+            </p>
+            <textarea
+              rows={5}
+              className="ds-input"
+              placeholder={'252612-3\tBILARD\tTHIAGO RIBEIRO BILARD DOS SANTOS\t9,653\n252619-A\tOTANI\tEDSON SHINJI OTANI\t9,581'}
+              value={textoImportacao}
+              onChange={e => setTextoImportacao(e.target.value)}
+              style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', padding: '10px', marginBottom: '10px' }}
+            />
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button type="button" className="ds-btn primary" onClick={handleImportarTexto} disabled={carregando}>
+                ✓ Importar Texto Colado
+              </button>
+              <label className="ds-btn" style={{ cursor: 'pointer' }}>
+                📤 Enviar Planilha (.xlsx)
+                <input type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={handleImportarExcel} />
+              </label>
+            </div>
+          </section>
+
+          <section className="panel" style={{ padding: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '16px' }}>👥 Cadetes Cadastrados na Base ({roster.length})</h3>
+              <input
+                type="text"
+                className="ds-input"
+                placeholder="Filtrar por RE, QRA ou Nome..."
+                value={buscaRoster}
+                onChange={e => setBuscaRoster(e.target.value)}
+                style={{ maxWidth: '280px' }}
+              />
+            </div>
+            <div style={{ maxHeight: '340px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+              <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
+                <thead>
+                  <tr>
+                    <th>RE</th>
+                    <th>QRA</th>
+                    <th>Nome Completo</th>
+                    <th>Nota Admin 2º CFO</th>
+                    <th>Nota 1º CFO (Ref.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rosterFiltrado.map(c => (
+                    <tr key={c.re}>
+                      <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                      <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
+                      <td>{c.nome}</td>
+                      <td className="num">{c.notaAdmin2Cfo || '—'}</td>
+                      <td className="num">{c.nota1Cfo || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
-        <div style={{ maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
-          <table className="rank-table" style={{ width: '100%', fontSize: '12.5px' }}>
-            <thead>
-              <tr>
-                <th>RE</th>
-                <th>QRA</th>
-                <th>Nome Completo</th>
-                <th>Nota Admin 2º CFO</th>
-                <th>Nota 1º CFO (Ref.)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rosterFiltrado.map(c => (
-                <tr key={c.re}>
-                  <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
-                  <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
-                  <td>{c.nome}</td>
-                  <td className="num">{c.notaAdmin2Cfo || '—'}</td>
-                  <td className="num">{c.nota1Cfo || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      )}
     </div>
   );
 }

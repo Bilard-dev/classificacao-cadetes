@@ -20,9 +20,12 @@ CREATE TABLE IF NOT EXISTS public.cadetes_asp28 (
 -- 2. Notas individuais preenchidas/importadas do SGE por cada cadete (2º CFO)
 CREATE TABLE IF NOT EXISTS public.notas_cadete_2cfo (
   re TEXT PRIMARY KEY,
+  qra TEXT,
   nome_completo TEXT,
   notas_disciplinas JSONB NOT NULL DEFAULT '{}'::jsonb,
   condutas_meses JSONB NOT NULL DEFAULT '[]'::jsonb,
+  materias_preenchidas INTEGER NOT NULL DEFAULT 0,
+  meses_conduta INTEGER NOT NULL DEFAULT 0,
   nota_admin_informada NUMERIC(6,3),
   nota_calculada_p2 NUMERIC(6,3),
   nota_calculada_p1 NUMERIC(6,3),
