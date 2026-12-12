@@ -77,3 +77,11 @@ CREATE POLICY "Acesso notas_cadete_2cfo" ON public.notas_cadete_2cfo
 DROP POLICY IF EXISTS "Acesso conferencias_divergencias" ON public.conferencias_divergencias;
 CREATE POLICY "Acesso conferencias_divergencias" ON public.conferencias_divergencias
   FOR ALL USING (true) WITH CHECK (true);
+
+-- Permissões explícitas de schema e tabelas para as roles da API (anon / authenticated)
+-- Essencial em projetos novos do Supabase (ou chaves sb_publishable_...) para evitar erro 42501
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.cadetes_asp28 TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.notas_cadete_2cfo TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.conferencias_divergencias TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;

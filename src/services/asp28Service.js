@@ -137,6 +137,8 @@ export async function carregarDadosCadete(re) {
     if (sync) localSgeSync = sync;
   } catch (e) {}
 
+  let erroRemoto = null;
+
   if (isSupabaseAtivo()) {
     try {
       const { data, error } = await supabase
@@ -145,7 +147,10 @@ export async function carregarDadosCadete(re) {
         .eq('re', reFormatado)
         .maybeSingle();
 
-      if (!error && data) {
+      if (error) {
+        erroRemoto = error.message || String(error);
+        console.warn('[Asp28Service] Erro ao ler do Supabase:', erroRemoto);
+      } else if (data) {
         const notasRemotas = data.notas_disciplinas && typeof data.notas_disciplinas === 'object' ? data.notas_disciplinas : localNotas;
         const condutasRemotas =
           Array.isArray(data.condutas_meses) && data.condutas_meses.length === 12
@@ -170,11 +175,13 @@ export async function carregarDadosCadete(re) {
           notaAdminManual: adminRemota,
           ultimaSincronizacaoSge: sgeSyncRemoto,
           statusConferencia: data.status_conferencia || 'pendente',
-          remoto: true
+          remoto: true,
+          erroRemoto: null
         };
       }
     } catch (e) {
-      console.warn('[Asp28Service] Usando cache local do cadete:', e.message);
+      erroRemoto = e.message || String(e);
+      console.warn('[Asp28Service] Usando cache local do cadete:', erroRemoto);
     }
   }
 
@@ -184,7 +191,8 @@ export async function carregarDadosCadete(re) {
     notaAdminManual: localNotaAdminManual,
     ultimaSincronizacaoSge: localSgeSync,
     statusConferencia: 'pendente',
-    remoto: false
+    remoto: false,
+    erroRemoto
   };
 }
 
@@ -259,10 +267,10 @@ export async function salvarDadosCadete(re, dados = {}) {
       .upsert(payload, { onConflict: 're' });
 
     if (error) throw error;
-    return { sucesso: true, remoto: true };
+    return { sucesso: true, remoto: true, erro: null };
   } catch (e) {
     console.warn('[Asp28Service] Falha ao sincronizar no Supabase (mantido localmente):', e.message);
-    return { sucesso: true, remoto: false, erro: e.message };
+    return { sucesso: false, remoto: false, erro: e.message || String(e), code: e.code || null };
   }
 }
 
@@ -410,6 +418,7 @@ export async function listarRankingProvisorioAdmin() {
   const mapaRoster = new Map(rosterBase.map(c => [normalizarReDigits(c.re), c]));
   const mapaResumos = new Map();
   let remoto = false;
+  let erroRemoto = null;
 
   // 1. Ler resumos locais disponíveis no navegador
   try {
@@ -451,7 +460,9 @@ export async function listarRankingProvisorioAdmin() {
         });
       }
 
-      if (!errNotas && Array.isArray(notasDb)) {
+      if (errNotas) {
+        erroRemoto = errNotas.message || String(errNotas);
+      } else if (Array.isArray(notasDb)) {
         remoto = true;
         notasDb.forEach(n => {
           const key = normalizarReDigits(n.re);
@@ -459,7 +470,8 @@ export async function listarRankingProvisorioAdmin() {
         });
       }
     } catch (e) {
-      console.warn('[Asp28Service] Ranking provisório carregado via cache local:', e.message);
+      erroRemoto = e.message || String(e);
+      console.warn('[Asp28Service] Ranking provisório carregado via cache local:', erroRemoto);
     }
   }
 
@@ -542,7 +554,8 @@ export async function listarRankingProvisorioAdmin() {
       comAlgumLancamento: completos + parciais,
       faltamCompletar: parciais + naoIniciaram
     },
-    remoto
+    remoto,
+    erroRemoto
   };
 }
 
@@ -551,7 +564,7 @@ export async function listarRankingProvisorioAdmin() {
  * Retorna apenas notas finais (P2, P1 e Média 2º CFO), sem notas individuais de disciplinas.
  */
 export async function listarClassificacaoPreviaCompletos() {
-  const { ranking, resumo, remoto } = await listarRankingProvisorioAdmin();
+  const { ranking, resumo, remoto, erroRemoto } = await listarRankingProvisorioAdmin();
   const lista = ranking
     .filter(c => c.situacaoPreenchimento === 'completo' && c.media2Cfo !== null)
     .map((c, idx) => ({
@@ -563,6 +576,7 @@ export async function listarClassificacaoPreviaCompletos() {
     lista,
     totalCompletos: lista.length,
     totalTurma: resumo.totalTurma,
-    remoto
+    remoto,
+    erroRemoto
   };
 }

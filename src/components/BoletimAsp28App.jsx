@@ -119,6 +119,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const [ultimaSyncSge, setUltimaSyncSge] = useState(null);
   const [carregandoDados, setCarregandoDados] = useState(true);
   const [registroConferenciaStatus, setRegistroConferenciaStatus] = useState(null);
+  const [erroSyncNuvem, setErroSyncNuvem] = useState(null);
 
   // Filtros e UI
   const [filtroStatus, setFiltroStatus] = useState('all');
@@ -164,12 +165,26 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const [buscaClassificacao, setBuscaClassificacao] = useState('');
 
   const syncTimerRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
   const observacaoInputRef = useRef(null);
   const minhaPosicaoRowRef = useRef(null);
 
   const showFeedback = (msg, tipo = 'success') => {
     setFeedback({ msg, tipo });
-    setTimeout(() => setFeedback(null), 4500);
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => setFeedback(null), 4500);
+  };
+
+  const verificarResultadoSync = (res) => {
+    if (!isSupabaseAtivo() || !res) return true;
+    if (res.remoto === false && res.erro) {
+      setErroSyncNuvem(res.erro);
+      return false;
+    }
+    if (res.remoto === true) {
+      setErroSyncNuvem(null);
+    }
+    return true;
   };
 
   // Carregar dados iniciais do RE específico
@@ -177,16 +192,40 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     let ativo = true;
     async function init() {
       setCarregandoDados(true);
+      setErroSyncNuvem(null);
       const dados = await carregarDadosCadete(cadeteRe);
       if (!ativo) return;
-      setNotas(dados.notas || {});
-      setCondutas(sanitizarCondutas(dados.condutas));
-      if (cadete.notaAdmin2Cfo) {
-        setNotaAdminInput(cadete.notaAdmin2Cfo);
-      } else if (dados.notaAdminManual) {
-        setNotaAdminInput(dados.notaAdminManual);
+      const notasIniciais = dados.notas || {};
+      const condutasIniciais = sanitizarCondutas(dados.condutas);
+      const adminInicial = cadete.notaAdmin2Cfo || dados.notaAdminManual || '';
+
+      setNotas(notasIniciais);
+      setCondutas(condutasIniciais);
+      if (adminInicial) {
+        setNotaAdminInput(adminInicial);
       }
       setUltimaSyncSge(dados.ultimaSincronizacaoSge || null);
+
+      if (dados.erroRemoto) {
+        setErroSyncNuvem(dados.erroRemoto);
+      } else if (isSupabaseAtivo() && !dados.remoto) {
+        // Se havia dados salvos só neste navegador antes da conexão/permissão da nuvem, envia automaticamente agora
+        const temDadosLocais =
+          Object.keys(notasIniciais).length > 0 ||
+          condutasIniciais.some(v => String(v).trim() !== '') ||
+          Boolean(dados.notaAdminManual);
+        if (temDadosLocais) {
+          const resAuto = await salvarDadosCadete(cadeteRe, {
+            ...montarResumoParaSync(notasIniciais, condutasIniciais, adminInicial),
+            notas: notasIniciais,
+            condutas: condutasIniciais,
+            ...(dados.notaAdminManual ? { notaAdminManual: dados.notaAdminManual } : {}),
+            ...(dados.ultimaSincronizacaoSge ? { ultimaSincronizacaoSge: dados.ultimaSincronizacaoSge } : {})
+          });
+          if (ativo) verificarResultadoSync(resAuto);
+        }
+      }
+
       setCarregandoDados(false);
     }
     init();
@@ -320,12 +359,13 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const agendarSync = (notasAlvo, condutasAlvo, notaAdminAlvo, payloadExtra = {}) => {
     if (isModoSimulacao) return;
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-    syncTimerRef.current = setTimeout(() => {
+    syncTimerRef.current = setTimeout(async () => {
       const resumoSync = montarResumoParaSync(notasAlvo, condutasAlvo, notaAdminAlvo);
-      salvarDadosCadete(cadeteRe, {
+      const res = await salvarDadosCadete(cadeteRe, {
         ...resumoSync,
         ...payloadExtra
       });
+      verificarResultadoSync(res);
     }, 350);
   };
 
@@ -476,12 +516,18 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     setNotas(novasNotas);
     setUltimaSyncSge(agoraIso);
     setIsSgeModalOpen(false);
-    await salvarDadosCadete(cadeteRe, {
+    const resSync = await salvarDadosCadete(cadeteRe, {
       ...montarResumoParaSync(novasNotas, condutas, notaAdminInput),
       notas: novasNotas,
       ultimaSincronizacaoSge: agoraIso
     });
-    showFeedback('✅ Notas do SGE importadas e salvas no seu boletim!');
+    const nuvemOk = verificarResultadoSync(resSync);
+    showFeedback(
+      nuvemOk
+        ? '✅ Notas do SGE importadas e salvas na nuvem!'
+        : '⚠️ Salvo só neste aparelho! Erro ao gravar no banco Supabase.',
+      nuvemOk ? 'success' : 'error'
+    );
   };
 
   // Registrar conferência OK ou Divergência
@@ -828,6 +874,21 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           maxWidth: '420px'
         }}>
           {feedback.msg}
+        </div>
+      )}
+
+      {erroSyncNuvem && (
+        <div style={{
+          padding: '12px 16px',
+          borderRadius: '14px',
+          background: '#fef2f2',
+          border: '1.5px solid #f87171',
+          color: '#991b1b',
+          fontSize: '12.5px',
+          fontWeight: '700',
+          marginBottom: '4px'
+        }}>
+          ⚠️ Atenção: erro ao salvar/ler seus dados no banco Supabase (<code>{erroSyncNuvem}</code>). Por enquanto suas notas estão salvas apenas neste aparelho e não aparecerão em outro celular/PC.
         </div>
       )}
 
@@ -1513,12 +1574,20 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                   setCondutas(condutasLimpa);
                   setIsCondutaModalOpen(false);
                   if (!isModoSimulacao) {
-                    await salvarDadosCadete(cadeteRe, {
+                    const resCond = await salvarDadosCadete(cadeteRe, {
                       ...montarResumoParaSync(notas, condutasLimpa, notaAdminInput),
                       condutas: condutasLimpa
                     });
+                    const okNuvem = verificarResultadoSync(resCond);
+                    showFeedback(
+                      okNuvem
+                        ? '✓ Notas de conduta (Jan–Nov) salvas na nuvem!'
+                        : '⚠️ Conduta salva só neste aparelho (falha no Supabase).',
+                      okNuvem ? 'success' : 'error'
+                    );
+                    return;
                   }
-                  showFeedback('✓ Notas de conduta (Jan–Nov) salvas!');
+                  showFeedback('✓ Notas de conduta (Jan–Nov) salvas (simulação)!');
                 }}
               >
                 {ICONS.check} Salvar Conduta

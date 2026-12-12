@@ -109,6 +109,12 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
       setConferencias(confRes.itens || []);
       setRankingData(rankRes);
       setRoster(obterRosterLocal());
+      if (rankRes.erroRemoto) {
+        setStatusMsg({
+          tipo: 'error',
+          msg: `⚠️ Falha ao consultar o Supabase (${rankRes.erroRemoto}). Execute os comandos GRANT do arquivo supabase/schema.sql no SQL Editor.`
+        });
+      }
     } finally {
       setCarregando(false);
     }
