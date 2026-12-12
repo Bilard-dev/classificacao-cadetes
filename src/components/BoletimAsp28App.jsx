@@ -867,19 +867,19 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '11.5px', color: '#94a3b8', fontWeight: '500', letterSpacing: '0.01em' }}>
+        <div className="top-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span className="dev-credit" style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '500', letterSpacing: '0.01em' }}>
             Desenvolvido por Bilard - Asp 28
           </span>
           <button
             type="button"
-            className="ds-btn danger"
+            className="ds-btn danger logout-btn"
             onClick={onLogout}
             style={{
               borderRadius: '999px',
-              padding: '7px 18px',
+              padding: '6px 16px',
               fontWeight: '700',
-              fontSize: '12.5px',
+              fontSize: '12px',
               background: '#dc2626',
               borderColor: '#b91c1c',
               color: '#ffffff'
@@ -1139,7 +1139,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
             </div>
 
             {/* Card Direito: CONFERÊNCIA DA NOTA DIVULGADA PELA AVALIAÇÃO */}
-            <div className={`card ${auditoria.status === 'conferido_ok' || (auditoria.diferenca ?? 0) > 0.002 ? 'green' : ''}`} style={{
+            <div className={`card conferencia-card ${auditoria.status === 'conferido_ok' || (auditoria.diferenca ?? 0) > 0.002 ? 'green' : ''}`} style={{
               '--c': (auditoria.diferenca ?? 0) < -0.002 ? '#dc2626' : (auditoria.temNotaAdmin ? 'var(--green)' : '#d97706'),
               borderColor: (auditoria.diferenca ?? 0) < -0.002 ? '#fca5a5' : (auditoria.temNotaAdmin ? '#86efac' : '#fbbf24'),
               background: (auditoria.diferenca ?? 0) < -0.002
@@ -1245,7 +1245,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
               </div>
 
               {auditoria.status === 'divergencia' && (
-                <div style={{ marginBottom: '10px' }}>
+                <div className="conferencia-obs" style={{ marginBottom: '10px' }}>
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '700', color: '#991b1b', marginBottom: '4px' }}>
                     Observação da divergência (obrigatória para baixar o PDF): *
                   </label>
@@ -1270,7 +1270,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                     }}
                   />
                   {(!justificativa.trim() || registroConferenciaStatus?.status !== 'divergencia') && (
-                    <div style={{ marginTop: '6px', fontSize: '11px', color: '#b91c1c', fontWeight: '600' }}>
+                    <div className="conferencia-obs-hint" style={{ marginTop: '6px', fontSize: '11px', color: '#b91c1c', fontWeight: '600' }}>
                       {!justificativa.trim()
                         ? '1) Escreva algo nas observações acima · 2) Clique em "Registrar Divergência" para liberar o PDF.'
                         : '✓ Observação preenchida! Agora clique em "📩 Registrar Divergência" para liberar o PDF.'}
@@ -1292,7 +1292,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                   disabled={pdfLoading}
                   style={{ width: '100%', justifyContent: 'center', fontWeight: '700', fontSize: '12px', padding: '10px 10px' }}
                 >
-                  {ICONS.file} {pdfLoading ? 'Gerando PDF...' : 'Baixar PDF Comprobatório'}
+                  {ICONS.file} {pdfLoading ? 'Gerando PDF...' : <>Baixar PDF<span className="hide-xs"> Comprobatório</span></>}
                 </button>
 
                 {auditoria.temNotaAdmin && (
