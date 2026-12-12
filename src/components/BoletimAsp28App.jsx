@@ -2038,7 +2038,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       {/* MODAL CLASSIFICAÇÃO PRÉVIA (RESTRITA A QUEM COMPLETOU TUDO) */}
       {isClassificacaoModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsClassificacaoModalOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: '640px', width: '95vw' }} onClick={e => e.stopPropagation()}>
+          <div className="modal-card" style={{ maxWidth: '760px', width: '95vw' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header" style={{ background: 'linear-gradient(135deg, #0b2447, #0e3568)', color: '#fff', borderBottom: 'none', padding: '16px 20px' }}>
               <div>
                 <h3 style={{ margin: 0, color: '#fff', fontSize: '15.5px' }}>🏆 Classificação Prévia · 2º CFO</h3>
@@ -2138,6 +2138,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                     if (!buscaClassificacao.trim()) return true;
                     const q = buscaClassificacao.toLowerCase();
                     return (
+                      String(c.nome || '').toLowerCase().includes(q) ||
                       String(c.qra || '').toLowerCase().includes(q) ||
                       String(c.re || '').toLowerCase().includes(q)
                     );
@@ -2195,7 +2196,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                         <input
                           type="text"
                           className="ds-input"
-                          placeholder="Buscar por RE ou QRA..."
+                          placeholder="Buscar por RE, QRA ou Nome..."
                           value={buscaClassificacao}
                           onChange={e => setBuscaClassificacao(e.target.value)}
                           style={{ flex: 1, minWidth: '180px' }}
@@ -2227,6 +2228,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                 <th style={{ width: '58px', textAlign: 'center' }}>Pos.</th>
                                 <th style={{ width: '104px' }}>RE</th>
                                 <th>QRA</th>
+                                <th>Nome Completo</th>
                                 <th style={{ textAlign: 'right', width: '120px' }}>Média 2º CFO</th>
                               </tr>
                             </thead>
@@ -2291,6 +2293,9 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                                           </span>
                                         </div>
                                       )}
+                                    </td>
+                                    <td style={{ fontWeight: isEu ? '700' : '600', color: '#1e293b', textTransform: 'uppercase', fontSize: '12.5px' }}>
+                                      {c.nome}
                                     </td>
                                     <td className="num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                                       <span style={{
