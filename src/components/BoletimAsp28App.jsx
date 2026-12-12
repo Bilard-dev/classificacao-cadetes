@@ -998,7 +998,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                   boxShadow: '0 4px 12px rgba(29, 78, 216, 0.24)'
                 }}
               >
-                {ICONS.file} {pdfLoading ? 'Gerando PDF...' : '3. Baixar PDF Comprobatório'}
+                {ICONS.file} {pdfLoading ? 'Gerando PDF...' : <>3. Baixar PDF<span className="hide-xs"> Comprobatório</span></>}
               </button>
               <button
                 type="button"
@@ -1028,7 +1028,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
             <div className="card">
               <div className="top">
                 <h2>Minha Nota Calculada (2º CFO)</h2>
-                <span className="tag solid">
+                <span className="tag solid hide-xs">
                   Aspirantes 2028 · 29 matérias
                 </span>
               </div>
@@ -1161,7 +1161,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '12px' }}>
+              <div className="conferencia-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '12px' }}>
                 <div style={{
                   padding: '12px',
                   borderRadius: '12px',
@@ -1285,7 +1285,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 </div>
               )}
 
-              <div style={{
+              <div className="conferencia-btns" style={{
                 display: 'grid',
                 gridTemplateColumns: auditoria.temNotaAdmin ? 'repeat(2, minmax(0, 1fr))' : '1fr',
                 gap: '8px',
