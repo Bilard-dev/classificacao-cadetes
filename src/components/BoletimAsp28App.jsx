@@ -1696,6 +1696,15 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
           </div>
         </div>
       )}
+
+      <footer style={{
+        textAlign: 'center',
+        padding: '18px 12px 6px',
+        fontSize: '12px',
+        color: 'var(--muted)'
+      }}>
+        Desenvolvido por <strong style={{ color: 'var(--ink)' }}>Bilard - Asp 28</strong> · Conferência de Notas 2º CFO (APMBB)
+      </footer>
     </div>
   );
 }

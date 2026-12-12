@@ -88,8 +88,10 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
     <div style={{
       minHeight: '100vh',
       display: 'flex',
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
+      gap: '14px',
       padding: '20px',
       background: 'linear-gradient(155deg, #0b2447 0%, #0e3568 52%, #19376d 100%)'
     }}>
@@ -338,6 +340,15 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
             </button>
           )}
         </div>
+      </div>
+
+      <div style={{
+        fontSize: '12px',
+        color: 'rgba(255, 255, 255, 0.78)',
+        textAlign: 'center',
+        letterSpacing: '0.02em'
+      }}>
+        Desenvolvido por <strong style={{ color: '#ffffff' }}>Bilard - Asp 28</strong>
       </div>
     </div>
   );
