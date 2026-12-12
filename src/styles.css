@@ -1336,4 +1336,143 @@ html {
       white-space: nowrap;
     }
 
+    /* OTIMIZAÇÃO MOBILE (<= 640px): COMPACTO, INTUITIVO E SEM ROLAGEM EXCESSIVA */
+    @media (max-width: 640px) {
+      .wrap {
+        padding: 10px 10px 32px;
+        gap: 10px;
+      }
+      .pill {
+        font-size: 11.5px;
+        padding: 5px 10px;
+        gap: 5px;
+      }
+      .quick-actions-banner {
+        padding: 10px 11px !important;
+        border-radius: 14px !important;
+        gap: 8px !important;
+      }
+      .quick-actions-text {
+        font-size: 11.5px !important;
+        line-height: 1.35 !important;
+      }
+      .quick-actions-row {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 7px !important;
+      }
+      .quick-actions-row > button {
+        width: 100%;
+        justify-content: center;
+        font-size: 11.5px !important;
+        padding: 9px 6px !important;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .grid2 {
+        gap: 10px;
+      }
+      .card {
+        padding: 14px 13px !important;
+        border-radius: 15px !important;
+        gap: 10px !important;
+      }
+      .top {
+        gap: 6px;
+      }
+      .top h2 {
+        font-size: 15px;
+      }
+      .hero {
+        grid-template-columns: auto 1fr !important;
+        gap: 10px;
+        align-items: center;
+      }
+      .big {
+        font-size: 34px;
+        margin: 2px 0;
+      }
+      .formula {
+        font-size: 10.5px;
+      }
+      .rank {
+        padding: 9px 11px;
+        border-radius: 12px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+      .rank .medal {
+        display: none;
+      }
+      .rank small {
+        margin-bottom: 1px;
+        font-size: 10.5px;
+      }
+      .rank strong {
+        font-size: 14px;
+      }
+      .metrics {
+        min-height: auto;
+      }
+      .metrics > div {
+        padding: 8px 9px;
+      }
+      .k {
+        font-size: 11px;
+      }
+      .v {
+        font-size: 16.5px;
+      }
+      .panel {
+        padding: 12px;
+        border-radius: 15px;
+      }
+      .filters {
+        gap: 5px;
+      }
+      .f {
+        font-size: 11.5px;
+        padding: 5px 10px;
+      }
+      .tools {
+        width: 100%;
+        gap: 6px;
+      }
+      .search {
+        flex: 1;
+        min-width: 130px;
+        height: 34px;
+      }
+      .search input {
+        width: 100%;
+        font-size: 12.5px;
+      }
+      .mobile-hide-dup {
+        display: none !important;
+      }
+      .list {
+        gap: 10px;
+        margin-top: 12px !important;
+      }
+      .card.ok .body, .card.fail .body {
+        padding: 10px 12px;
+        gap: 6px;
+      }
+      .title {
+        font-size: 14px;
+      }
+      .grades {
+        gap: 6px;
+      }
+      .g {
+        padding: 5px 3px;
+        border-radius: 10px;
+      }
+      .g b, .g input {
+        font-size: 16px;
+      }
+    }
+
 

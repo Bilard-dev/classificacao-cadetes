@@ -898,24 +898,27 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         </div>
       ) : (
         <>
-          {/* ATALHO RÁPIDO CENTRALIZADO EM DESTAQUE (IMPORTAR SGE + CONDUTA + PDF COMPROBATÓRIO) */}
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.06) 0%, rgba(5, 150, 105, 0.08) 100%)',
-            border: '1.5px solid #cbd5e1',
-            borderRadius: '18px',
-            padding: '16px 20px',
-            boxShadow: '0 4px 14px rgba(14, 53, 104, 0.06)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            textAlign: 'center',
-            gap: '12px'
-          }}>
-            <div style={{ fontSize: '13.5px', color: '#0f172a', lineHeight: '1.45' }}>
-              <strong>Como fazer (bem simples):</strong>{' '}
-              <span>1) Entre no SGE → Notas, aperte <strong>Ctrl + A</strong> e <strong>Ctrl + C</strong> e cole em <strong>Importar do SGE</strong></span> · <span>2) Lance sua Conduta (Jan–Nov)</span> · <span>3) Baixe seu PDF</span>
+          {/* ATALHO RÁPIDO CENTRALIZADO EM DESTAQUE (IMPORTAR SGE + CONDUTA + PDF + RANKING) */}
+          <div
+            className="quick-actions-banner"
+            style={{
+              background: 'linear-gradient(135deg, rgba(14, 53, 104, 0.06) 0%, rgba(5, 150, 105, 0.08) 100%)',
+              border: '1.5px solid #cbd5e1',
+              borderRadius: '18px',
+              padding: '16px 20px',
+              boxShadow: '0 4px 14px rgba(14, 53, 104, 0.06)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: '12px'
+            }}
+          >
+            <div className="quick-actions-text" style={{ fontSize: '13.5px', color: '#0f172a', lineHeight: '1.45' }}>
+              <strong>Como fazer:</strong>{' '}
+              <span>1) No SGE → Notas, copie tudo (<strong>Ctrl+A</strong> e <strong>Ctrl+C</strong>) e importe</span> · <span>2) Lance Conduta (Jan–Nov)</span> · <span>3) PDF & Prévia</span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', flexWrap: 'wrap', width: '100%' }}>
+            <div className="quick-actions-row" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', flexWrap: 'wrap', width: '100%' }}>
               <button
                 type="button"
                 className="ds-btn success"
@@ -1289,7 +1292,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
                 <button
                   type="button"
-                  className="ds-btn"
+                  className="ds-btn mobile-hide-dup"
                   onClick={() => {
                     setSgeEtapa('colar');
                     setSgeTexto('');
@@ -1312,7 +1315,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
                 <button
                   type="button"
-                  className="ds-btn"
+                  className="ds-btn mobile-hide-dup"
                   onClick={handleAbrirModalPdf}
                   style={{ fontSize: '12px', fontWeight: '700', borderColor: 'var(--blue)', color: 'var(--blue)' }}
                 >
