@@ -134,8 +134,7 @@ export async function gerarEspelhoPdf({
   auditoria = null, // { notaCalculada, notaAdmin, diferenca, status, justificativa, codigoComprovante }
   opcoes = {
     incluirConduta: true,
-    incluirAuditoria: true,
-    incluirAssinaturas: true
+    incluirAuditoria: true
   },
   acao = 'download' // 'download' | 'preview' | 'print'
 }) {
@@ -494,58 +493,7 @@ export async function gerarEspelhoPdf({
     currentY = doc.lastAutoTable.finalY + 4;
   }
 
-  // 7. Bloco de Declaração & Assinaturas
-  if (opcoes.incluirAssinaturas) {
-    garantirEspaco(38);
-
-    doc.setFillColor(248, 250, 252);
-    doc.setDrawColor(226, 232, 240);
-    doc.setLineWidth(0.2);
-    doc.roundedRect(marginX, currentY, contentWidth, 34, 1.5, 1.5, 'FD');
-
-    doc.setFontSize(6.2);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(71, 85, 105);
-    const textoFePublica = `Documento comprobatório gerado a partir das notas individuais lançadas/importadas do SGE pelo Cadete ${nomeCompleto} (RE ${reFormatado}), apuradas conforme os pesos regimentais da APMBB: Média Final = (2 × Média Intelectual + 1 × Conduta) ÷ 3. São Paulo - SP, ${dataExtenso}.`;
-    doc.text(textoFePublica, marginX + 3, currentY + 4, { maxWidth: contentWidth - 6, align: 'justify' });
-
-    const signY = currentY + 24;
-    const colWidth = (contentWidth - 12) / 3;
-
-    const sig1X = marginX + 3;
-    doc.setDrawColor(100, 116, 139);
-    doc.setLineWidth(0.3);
-    doc.line(sig1X, signY, sig1X + colWidth, signY);
-    doc.setFontSize(6.2);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(15, 23, 42);
-    doc.text(nomeCompleto, sig1X + colWidth / 2, signY + 3.2, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(71, 85, 105);
-    doc.text(`Cadete PM — RE ${reFormatado}`, sig1X + colWidth / 2, signY + 6.2, { align: 'center' });
-
-    const sig2X = sig1X + colWidth + 3;
-    doc.line(sig2X, signY, sig2X + colWidth, signY);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(15, 23, 42);
-    doc.text('OFICIAL ORIENTADOR / CMT PELOTÃO', sig2X + colWidth / 2, signY + 3.2, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(71, 85, 105);
-    doc.text('Visto de Conferência', sig2X + colWidth / 2, signY + 6.2, { align: 'center' });
-
-    const sig3X = sig2X + colWidth + 3;
-    doc.line(sig3X, signY, sig3X + colWidth, signY);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(15, 23, 42);
-    doc.text('DIVISÃO DE ENSINO — CEns / APMBB', sig3X + colWidth / 2, signY + 3.2, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(71, 85, 105);
-    doc.text('Protocolo / Retificação', sig3X + colWidth / 2, signY + 6.2, { align: 'center' });
-
-    currentY += 38;
-  }
-
-  // 8. Rodapé em Todas as Páginas
+  // 7. Rodapé em Todas as Páginas
   const totalPaginas = doc.internal.getNumberOfPages();
   for (let i = 1; i <= totalPaginas; i++) {
     doc.setPage(i);

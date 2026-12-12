@@ -221,8 +221,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfOpcoes, setPdfOpcoes] = useState({
     incluirConduta: true,
-    incluirAuditoria: true,
-    incluirAssinaturas: true
+    incluirAuditoria: true
   });
 
   const [isLimparModalOpen, setIsLimparModalOpen] = useState(false);
@@ -1619,10 +1618,6 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
                   <input type="checkbox" checked={pdfOpcoes.incluirConduta} onChange={e => setPdfOpcoes(p => ({ ...p, incluirConduta: e.target.checked }))} />
                   <span>Incluir tabela de Conduta Escolar (Jan–Nov · ÷ 11)</span>
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-                  <input type="checkbox" checked={pdfOpcoes.incluirAssinaturas} onChange={e => setPdfOpcoes(p => ({ ...p, incluirAssinaturas: e.target.checked }))} />
-                  <span>Incluir declaração e campos de assinatura / protocolo CEns</span>
                 </label>
               </div>
             </div>
