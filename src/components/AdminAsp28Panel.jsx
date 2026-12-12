@@ -84,7 +84,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
     ranking: [],
     pendentes: [],
     todos: [],
-    resumo: { totalTurma: 198, completos: 0, parciais: 0, naoIniciaram: 198, comAlgumLancamento: 0, faltamCompletar: 198 }
+    resumo: { totalTurma: 197, completos: 0, parciais: 0, naoIniciaram: 197, comAlgumLancamento: 0, faltamCompletar: 197 }
   });
   const [filtroRanking, setFiltroRanking] = useState('todos'); // 'todos' | 'completos'
   const [filtroFaltam, setFiltroFaltam] = useState('todos'); // 'todos' | 'nao_iniciou' | 'parcial'

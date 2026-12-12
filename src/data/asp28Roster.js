@@ -1,6 +1,6 @@
 /**
  * Lista Oficial Completa — Turma Aspirantes 2028 (2º CFO APMBB)
- * Total de cadetes cadastrados: 198 (suporta dígito verificador 0-9 e A).
+ * Total de cadetes cadastrados: 197 (suporta dígito verificador 0-9 e A).
  */
 
 // Trava de segurança: apenas REs pertencentes à Turma Aspirantes 2028 podem acessar.
@@ -1764,16 +1764,6 @@ export const ASP28_ROSTER_INICIAL = [
     "cia": "2º CFO · Asp 28",
     "pos1Cfo": 8,
     "nota1Cfo": "9,587",
-    "posAdmin2Cfo": null,
-    "notaAdmin2Cfo": null
-  },
-  {
-    "re": "250048-5",
-    "qra": "AMYUNI",
-    "nome": "HENRIQUE AMYUNI DOS SANTOS",
-    "cia": "2º CFO · Asp 28",
-    "pos1Cfo": null,
-    "nota1Cfo": null,
     "posAdmin2Cfo": null,
     "notaAdmin2Cfo": null
   },

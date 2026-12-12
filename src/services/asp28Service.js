@@ -8,6 +8,7 @@ import { extrairPendenciasProvasDeNotas } from '../utils/boletimHelpers';
 
 const ROSTER_LOCAL_KEY = 'asp28_roster_oficial';
 const CONFERENCIAS_LOCAL_KEY = 'asp28_conferencias_log';
+const RES_REMOVIDOS_TURMA = new Set(['2500485']);
 
 function cadeteKey(re, sufixo) {
   const digits = normalizarReDigits(re) || 'anon';
@@ -49,7 +50,7 @@ export function obterRosterLocal() {
     }
   } catch (e) {}
 
-  return Array.from(mapa.values());
+  return Array.from(mapa.values()).filter(c => !RES_REMOVIDOS_TURMA.has(normalizarReDigits(c.re)));
 }
 
 /**
@@ -447,7 +448,7 @@ export async function listarRankingProvisorioAdmin() {
       if (Array.isArray(cadetesDb)) {
         cadetesDb.forEach(c => {
           const key = normalizarReDigits(c.re);
-          if (!key) return;
+          if (!key || RES_REMOVIDOS_TURMA.has(key)) return;
           mapaRoster.set(key, {
             ...(mapaRoster.get(key) || {}),
             re: formatarRe(c.re),

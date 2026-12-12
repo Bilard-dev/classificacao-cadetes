@@ -161,7 +161,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
   const [isClassificacaoModalOpen, setIsClassificacaoModalOpen] = useState(false);
   const [classificacaoLoading, setClassificacaoLoading] = useState(false);
-  const [classificacaoData, setClassificacaoData] = useState({ lista: [], totalCompletos: 0, totalTurma: 198, remoto: false });
+  const [classificacaoData, setClassificacaoData] = useState({ lista: [], totalCompletos: 0, totalTurma: 197, remoto: false });
   const [buscaClassificacao, setBuscaClassificacao] = useState('');
   const [minhaPosicaoPrevia, setMinhaPosicaoPrevia] = useState(null);
 
@@ -309,7 +309,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         setMinhaPosicaoPrevia({
           posPrevia: meu?.posPrevia ?? null,
           totalCompletos: res.totalCompletos ?? 0,
-          totalTurma: res.totalTurma ?? 198
+          totalTurma: res.totalTurma ?? 197
         });
       } catch (e) {}
     }, 450);
@@ -633,7 +633,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
 
     // Somente quem já preencheu todas as 29 matérias e os 11 meses de conduta acessa a lista
     if (!cadetePreencheuTudo) {
-      setClassificacaoData({ lista: [], totalCompletos: 0, totalTurma: 198, remoto: false });
+      setClassificacaoData({ lista: [], totalCompletos: 0, totalTurma: 197, remoto: false });
       return;
     }
 
@@ -653,7 +653,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       setMinhaPosicaoPrevia({
         posPrevia: meu?.posPrevia ?? null,
         totalCompletos: res.totalCompletos ?? 0,
-        totalTurma: res.totalTurma ?? 198
+        totalTurma: res.totalTurma ?? 197
       });
     } finally {
       setClassificacaoLoading(false);
