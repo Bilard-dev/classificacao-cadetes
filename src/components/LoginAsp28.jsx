@@ -118,12 +118,9 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
           <div style={{ fontSize: '11px', fontWeight: '800', letterSpacing: '0.08em', color: '#1d4ed8', textTransform: 'uppercase' }}>
             APMBB · Turma Aspirantes 2028 (2º CFO)
           </div>
-          <h1 style={{ margin: '4px 0 6px', fontSize: '21px', fontWeight: '800', color: '#0f172a', fontFamily: 'Bricolage Grotesque, Figtree, sans-serif' }}>
+          <h1 style={{ margin: '4px 0 0', fontSize: '21px', fontWeight: '800', color: '#0f172a', fontFamily: 'Bricolage Grotesque, Figtree, sans-serif' }}>
             Conferência Oficial de Notas
           </h1>
-          <p style={{ margin: 0, fontSize: '12.5px', color: '#475569', lineHeight: '1.45' }}>
-            Importe suas notas do SGE, confira se a média lançada pela Administração está correta e emita seu documento comprobatório em PDF.
-          </p>
         </div>
 
         <div style={{ padding: '22px 24px' }}>
@@ -152,9 +149,6 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
                     borderRadius: '12px'
                   }}
                 />
-                <small style={{ display: 'block', marginTop: '6px', fontSize: '11.5px', color: '#64748b', textAlign: 'center' }}>
-                  Acesso provisório exclusivo para os 198 Aspirantes 2028.
-                </small>
               </div>
 
               {erro && (
