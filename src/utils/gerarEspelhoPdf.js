@@ -509,7 +509,23 @@ export async function gerarEspelhoPdf({
     doc.text(`Página ${i} de ${totalPaginas}`, marginX + contentWidth, pageHeight - 8.5, { align: 'right' });
   }
 
-  const nomeArquivo = `comprovante_notas_2cfo_${reFormatado.replace('-', '')}_${agora.toISOString().slice(0, 10)}.pdf`;
+  const MESES_DTG = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const dtgDia = String(agora.getDate()).padStart(2, '0');
+  const dtgHora = String(agora.getHours()).padStart(2, '0');
+  const dtgMin = String(agora.getMinutes()).padStart(2, '0');
+  const dtgMes = MESES_DTG[agora.getMonth()] || 'JAN';
+  const dtgAno = String(agora.getFullYear()).slice(-2);
+  const dtgMilitar = `${dtgDia}${dtgHora}${dtgMin}${dtgMes}${dtgAno}`;
+
+  const qraBruto = (cadete.qra || cadete.nomeCompleto?.split(/\s+/)[0] || cadete.nome?.split(/\s+/)[0] || reFormatado || 'Cadete')
+    .trim()
+    .replace(/[\\/:*?"<>|]/g, '');
+  const qraArquivo = qraBruto
+    .split(/\s+/)
+    .map(p => (p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : ''))
+    .join(' ');
+
+  const nomeArquivo = `${qraArquivo}-Asp28 ${dtgMilitar}.pdf`;
 
   if (acao === 'print') {
     doc.autoPrint();

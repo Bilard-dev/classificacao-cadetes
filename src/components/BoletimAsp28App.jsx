@@ -559,6 +559,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       const res = await gerarEspelhoPdf({
         cadete: {
           re: cadeteRe,
+          qra: cadete.qra,
           nomeCompleto: cadete.nome,
           nome: cadete.nome,
           nota1Cfo: cadete.nota1Cfo,
