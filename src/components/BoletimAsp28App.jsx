@@ -1115,25 +1115,20 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 'auto' }}>
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: auditoria.temNotaAdmin ? 'repeat(2, minmax(0, 1fr))' : '1fr',
+                gap: '8px',
+                marginTop: 'auto'
+              }}>
                 <button
                   type="button"
                   className="ds-btn primary"
                   onClick={() => handleGerarPdf('download')}
                   disabled={pdfLoading}
-                  style={{ flex: 1, minWidth: '180px', fontWeight: '700', fontSize: '12.5px' }}
+                  style={{ width: '100%', justifyContent: 'center', fontWeight: '700', fontSize: '12px', padding: '10px 10px' }}
                 >
-                  {ICONS.file} {pdfLoading ? 'Gerando PDF...' : 'Baixar Documento Comprobatório (PDF)'}
-                </button>
-
-                <button
-                  type="button"
-                  className="ds-btn"
-                  onClick={handleAbrirModalPdf}
-                  style={{ fontWeight: '700', fontSize: '12px' }}
-                  title="Imprimir ou personalizar opções do PDF"
-                >
-                  🖨️ Imprimir / Opções
+                  {ICONS.file} {pdfLoading ? 'Gerando PDF...' : 'Baixar PDF Comprobatório'}
                 </button>
 
                 {auditoria.temNotaAdmin && (
@@ -1141,7 +1136,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                     type="button"
                     className={`ds-btn ${auditoria.status === 'divergencia' ? 'danger' : 'success'}`}
                     onClick={handleRegistrarConferencia}
-                    style={{ fontWeight: '700', fontSize: '12.5px' }}
+                    style={{ width: '100%', justifyContent: 'center', fontWeight: '700', fontSize: '12px', padding: '10px 10px' }}
                   >
                     {auditoria.status === 'divergencia' ? '📩 Registrar Divergência' : '✓ Confirmar Conferência'}
                   </button>
