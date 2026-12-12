@@ -37,12 +37,12 @@ async function getBrasaoDataUrl(srcUrl) {
 
 function formatarRe(re) {
   if (!re) return '—';
-  const str = String(re).trim();
-  if (/^\d{6}-\d$/.test(str)) return str;
-  const digits = str.replace(/\D/g, '');
-  if (digits.length === 7) return `${digits.slice(0, 6)}-${digits.slice(6)}`;
-  if (digits.length === 6) return `${digits}-0`;
-  if (digits.length > 7) return `${digits.slice(0, 6)}-${digits.slice(6, 7)}`;
+  const str = String(re).trim().toUpperCase();
+  if (/^\d{6}-[0-9A-Z]$/.test(str)) return str;
+  const clean = str.replace(/[^0-9A-Z]/g, '');
+  if (clean.length === 7) return `${clean.slice(0, 6)}-${clean.slice(6)}`;
+  if (clean.length === 6) return `${clean}-0`;
+  if (clean.length > 7) return `${clean.slice(0, 6)}-${clean.slice(6, 7)}`;
   return str;
 }
 
@@ -114,10 +114,10 @@ function calcularAproveitamentoMateria(materia, notas = {}, regras = {}) {
 }
 
 export function gerarCodigoAutenticidade(re) {
-  const digits = String(re || '2526123').replace(/\D/g, '');
+  const clean = String(re || '2526123').toUpperCase().replace(/[^0-9A-Z]/g, '');
   const anoAtual = new Date().getFullYear();
   const hash = Math.random().toString(36).substring(2, 6).toUpperCase();
-  const prefixoRe = digits.slice(-4) || '2828';
+  const prefixoRe = clean.slice(-4) || '2828';
   return `ASP28-CENS-${anoAtual}-${prefixoRe}-${hash}`;
 }
 

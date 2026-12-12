@@ -72,6 +72,7 @@ export async function buscarCadetePorRe(reInput) {
       if (!error && data) {
         return {
           re: formatarRe(data.re),
+          qra: data.qra || '',
           nome: data.nome_completo,
           cia: data.cia || '2º CFO · Asp 28',
           nota1Cfo: data.nota_1cfo !== null && data.nota_1cfo !== undefined ? Number(data.nota_1cfo).toFixed(3).replace('.', ',') : null,
@@ -86,9 +87,15 @@ export async function buscarCadetePorRe(reInput) {
     }
   }
 
-  // 2. Buscar na lista local (roster inicial + importação local admin)
+  // 2. Buscar na lista local (exato por 7 caracteres, ou prefixo único se digitar 6 números)
   const listaLocal = obterRosterLocal();
-  const encontrado = listaLocal.find(c => normalizarReDigits(c.re) === digits);
+  let encontrado = listaLocal.find(c => normalizarReDigits(c.re) === digits);
+  if (!encontrado && digits.length === 6) {
+    const matchesPrefixo = listaLocal.filter(c => normalizarReDigits(c.re).startsWith(digits));
+    if (matchesPrefixo.length === 1) {
+      encontrado = matchesPrefixo[0];
+    }
+  }
   return encontrado ? { ...encontrado, origem: 'local' } : null;
 }
 
@@ -290,6 +297,7 @@ export async function importarListaTurmaAdmin(cadetes = []) {
     .filter(c => normalizarReDigits(c.re) && String(c.nome || '').trim())
     .map(c => ({
       re: formatarRe(c.re),
+      qra: c.qra ? String(c.qra).trim().toUpperCase() : '',
       nome: String(c.nome).trim().toUpperCase(),
       cia: c.cia || '2º CFO · Asp 28',
       nota1Cfo: c.nota1Cfo || null,
@@ -318,6 +326,7 @@ export async function importarListaTurmaAdmin(cadetes = []) {
   try {
     const rows = normalizados.map(c => ({
       re: c.re,
+      qra: c.qra || null,
       nome_completo: c.nome,
       cia: c.cia,
       nota_admin_2cfo: parseNotaNum(c.notaAdmin2Cfo),

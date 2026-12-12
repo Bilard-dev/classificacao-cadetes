@@ -26,7 +26,7 @@ function parseListaTexto(texto) {
       : linha.split(/\s{2,}/).map(p => p.trim());
 
     if (partes.length < 2) {
-      const m = linha.match(/(\d{6}-?\d)\s+([A-ZÀ-Úa-zà-ú\s]+?)(?:\s+(\d+[.,]\d+))?$/);
+      const m = linha.match(/(\d{6}-?[0-9A-Za-z])\s+([A-ZÀ-Úa-zà-ú0-9\.\s]+?)(?:\s+(\d+[.,]\d+))?$/);
       if (m) {
         partes = [m[1], m[2].trim(), m[3] || ''];
       } else {
@@ -35,31 +35,36 @@ function parseListaTexto(texto) {
     }
 
     let re = '';
-    let nome = '';
+    const textos = [];
     let notaAdmin = null;
     let posAdmin = null;
 
     for (const p of partes) {
       const clean = p.trim();
       if (!clean) continue;
-      if (!re && /^\d{6}-?\d$/.test(clean.replace(/\s+/g, ''))) {
+      if (!re && /^\d{6}-?[0-9A-Za-z]$/.test(clean.replace(/\s+/g, ''))) {
         re = formatarRe(clean);
-      } else if (!re && /^\d{6,7}$/.test(clean.replace(/\D/g, '')) && clean.replace(/\D/g, '').length >= 6) {
+      } else if (!re && /^\d{6}$/.test(clean.replace(/[^0-9]/g, '')) && clean.length === 6) {
         re = formatarRe(clean);
-      } else if (!posAdmin && /^\d{1,3}[º°]?$/.test(clean) && !nome) {
+      } else if (!posAdmin && /^\d{1,3}[º°]?$/.test(clean) && textos.length === 0) {
         posAdmin = parseInt(clean.replace(/\D/g, ''), 10);
       } else if (/^\d{1,2}[.,]\d{1,3}$/.test(clean)) {
         notaAdmin = clean.replace('.', ',');
-      } else if (clean.length >= 3 && /[A-Za-zÀ-ú]/.test(clean) && !nome) {
-        nome = clean.toUpperCase();
+      } else if (clean.length >= 2 && /[A-Za-zÀ-ú]/.test(clean)) {
+        textos.push(clean.toUpperCase());
       }
     }
+
+    // Se vieram 2 colunas de texto (QRA e Nome Completo), a segunda é o Nome Completo e a primeira o QRA
+    const qra = textos.length >= 2 ? textos[0] : '';
+    const nome = textos.length >= 2 ? textos[1] : (textos[0] || '');
 
     const key = normalizarReDigits(re);
     if (key && nome && !seen.has(key)) {
       seen.add(key);
       resultado.push({
         re: formatarRe(key),
+        qra,
         nome,
         notaAdmin2Cfo: notaAdmin,
         posAdmin2Cfo: posAdmin
@@ -189,7 +194,11 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
   const rosterFiltrado = roster.filter(c => {
     if (!buscaRoster.trim()) return true;
     const b = buscaRoster.toLowerCase();
-    return String(c.nome || '').toLowerCase().includes(b) || String(c.re || '').toLowerCase().includes(b);
+    return (
+      String(c.nome || '').toLowerCase().includes(b) ||
+      String(c.qra || '').toLowerCase().includes(b) ||
+      String(c.re || '').toLowerCase().includes(b)
+    );
   });
 
   const totalDivergencias = conferencias.filter(c => c.status === 'divergencia').length;
@@ -327,7 +336,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
           <input
             type="text"
             className="ds-input"
-            placeholder="Filtrar por RE ou Nome..."
+            placeholder="Filtrar por RE, QRA ou Nome..."
             value={buscaRoster}
             onChange={e => setBuscaRoster(e.target.value)}
             style={{ maxWidth: '280px' }}
@@ -338,6 +347,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
             <thead>
               <tr>
                 <th>RE</th>
+                <th>QRA</th>
                 <th>Nome Completo</th>
                 <th>Nota Admin 2º CFO</th>
                 <th>Nota 1º CFO (Ref.)</th>
@@ -347,6 +357,7 @@ export default function AdminAsp28Panel({ onSairAdmin }) {
               {rosterFiltrado.map(c => (
                 <tr key={c.re}>
                   <td className="num" style={{ fontWeight: '700' }}>{c.re}</td>
+                  <td style={{ fontWeight: '700', color: 'var(--blue)' }}>{c.qra || '—'}</td>
                   <td>{c.nome}</td>
                   <td className="num">{c.notaAdmin2Cfo || '—'}</td>
                   <td className="num">{c.nota1Cfo || '—'}</td>

@@ -674,7 +674,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
         <div className="who">
           <span className="pill">
             {ICONS.user}
-            <span><strong>{cadete.nome}</strong> · RE {cadeteRe}</span>
+            <span><strong>{cadete.qra ? `${cadete.qra} · ` : ''}{cadete.nome}</strong> · RE {cadeteRe}</span>
           </span>
           <span className="pill" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8', fontWeight: '700' }}>
             2º CFO · Aspirantes 2028

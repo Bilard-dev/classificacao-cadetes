@@ -6,7 +6,8 @@
 
 -- 1. Lista oficial dos Aspirantes 2028 + Notas divulgadas pela Administração
 CREATE TABLE IF NOT EXISTS public.cadetes_asp28 (
-  re TEXT PRIMARY KEY, -- Formato padrão: 123456-7
+  re TEXT PRIMARY KEY, -- Formato padrão: 123456-7 ou 123456-A
+  qra TEXT,
   nome_completo TEXT NOT NULL,
   cia TEXT DEFAULT '2º CFO',
   nota_admin_2cfo NUMERIC(6,3),

@@ -4,7 +4,7 @@ import brasaoAsp28 from '../assets/img/brasao_asp28.png';
 import {
   STRICT_ROSTER_ONLY,
   formatarRe,
-  normalizarReDigits,
+  normalizarReChave,
   nomesConferem
 } from '../data/asp28Roster';
 import { buscarCadetePorRe } from '../services/asp28Service';
@@ -34,30 +34,33 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
   const [erro, setErro] = useState('');
 
   const handleReChange = (val) => {
-    const digits = val.replace(/\D/g, '').slice(0, 7);
-    if (digits.length === 7) {
-      setReInput(`${digits.slice(0, 6)}-${digits.slice(6)}`);
+    const clean = val.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 7);
+    if (clean.length === 7) {
+      setReInput(`${clean.slice(0, 6)}-${clean.slice(6)}`);
     } else {
-      setReInput(digits);
+      setReInput(clean);
     }
     setErro('');
   };
 
   const handleVerificarRe = async (e) => {
     e.preventDefault();
-    const digits = normalizarReDigits(reInput);
-    if (digits.length < 6) {
-      setErro('Informe o RE completo (6 ou 7 dígitos, ex: 252612-3).');
+    const clean = normalizarReChave(reInput);
+    if (clean.length < 6) {
+      setErro('Informe o RE completo (ex: 252612-3 ou 252619-A).');
       return;
     }
 
     setCarregando(true);
     setErro('');
     try {
-      const encontrado = await buscarCadetePorRe(digits);
+      const encontrado = await buscarCadetePorRe(clean);
       if (!encontrado && STRICT_ROSTER_ONLY) {
-        setErro('RE não localizado na lista oficial da Turma Aspirantes 2028.');
+        setErro('RE não localizado na lista oficial da Turma Aspirantes 2028. Confira se digitou o dígito verificador correto (0-9 ou A).');
         return;
+      }
+      if (encontrado) {
+        setReInput(formatarRe(encontrado.re));
       }
       setCadeteEncontrado(encontrado);
       setNomeInput('');
@@ -84,6 +87,7 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
       }
       onLoginSucesso({
         re: formatarRe(cadeteEncontrado.re),
+        qra: cadeteEncontrado.qra || '',
         nome: cadeteEncontrado.nome,
         cia: cadeteEncontrado.cia || '2º CFO · Asp 28',
         nota1Cfo: cadeteEncontrado.nota1Cfo || null,
@@ -95,9 +99,10 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
       return;
     }
 
-    // Modo provisório quando o RE ainda não foi carregado na lista base
+    // Modo provisório (somente caso STRICT_ROSTER_ONLY seja desativado)
     onLoginSucesso({
       re: formatarRe(reInput),
+      qra: '',
       nome: nomeTrim.toUpperCase(),
       cia: '2º CFO · Asp 28',
       nota1Cfo: null,
@@ -167,9 +172,9 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
                 </label>
                 <input
                   type="text"
-                  inputMode="numeric"
+                  autoCapitalize="characters"
                   autoFocus
-                  placeholder="Ex: 252612-3"
+                  placeholder="Ex: 252612-3 ou 252619-A"
                   value={reInput}
                   onChange={e => handleReChange(e.target.value)}
                   className="ds-input"
@@ -180,11 +185,12 @@ export default function LoginAsp28({ onLoginSucesso, onAbrirAdmin }) {
                     fontWeight: '700',
                     textAlign: 'center',
                     letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
                     borderRadius: '12px'
                   }}
                 />
                 <small style={{ display: 'block', marginTop: '5px', fontSize: '11.5px', color: '#64748b' }}>
-                  Digite apenas os números do seu RE com dígito verificador.
+                  Digite os 6 números + dígito verificador (0–9 ou A).
                 </small>
               </div>
 
