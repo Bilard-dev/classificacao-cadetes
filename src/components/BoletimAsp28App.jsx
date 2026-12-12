@@ -1,0 +1,1522 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { MATERIAS_2CFO_ANTIGO } from '../data/curriculos';
+import { parseSgeTexto } from '../utils/sgeParser';
+import { gerarEspelhoPdf, gerarCodigoAutenticidade } from '../utils/gerarEspelhoPdf';
+import {
+  carregarDadosCadete,
+  salvarDadosCadete,
+  registrarConferenciaOuDivergencia
+} from '../services/asp28Service';
+import { isSupabaseAtivo } from '../services/supabaseClient';
+import { formatarRe } from '../data/asp28Roster';
+
+const ICONS = {
+  user: <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>,
+  shield: <svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/></svg>,
+  edit: <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>,
+  ok: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></svg>,
+  warn: <svg viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>,
+  grid: <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>,
+  rows: <svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>,
+  search: <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>,
+  check: <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>,
+  close: <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>,
+  trash: <svg viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>,
+  download: <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>,
+  upload: <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>,
+  rotate: <svg viewBox="0 0 24 24"><path d="M2.5 2v6h6M2.66 15.57a10 10 0 10.57-8.38l-6.73 6.81"/></svg>,
+  file: <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>,
+  database: <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+};
+
+const REGRAS_2CFO = {
+  pesoIntelectual: 2,
+  pesoConduta: 1,
+  divisorCfo: 3,
+  notaIsencaoGeral: 7.0,
+  notaIsencaoEf: 6.0,
+  notaAprovacaoGeral: 5.0,
+  notaAprovacaoEf: 6.0,
+  pesoVcVeVc: 2,
+  pesoVcVeVe: 1,
+  divisorVcVe: 3,
+  pesoVfMm: 3,
+  pesoVfProva: 1,
+  divisorVf: 4
+};
+
+const MATERIAS_2CFO = MATERIAS_2CFO_ANTIGO.map(m =>
+  m.id === 'c2_ed_fisica_2' ? { ...m, tipo: '2VC', isEF: true, nome: 'EDUCAÇÃO FÍSICA II' } : m
+);
+
+function parseNota(val) {
+  if (val === undefined || val === null || val === '') return null;
+  const s = String(val).replace(',', '.').trim();
+  if (!s || s === '—' || s === '-' || ['nan', 'undefined', 'null'].includes(s.toLowerCase())) return null;
+  const n = parseFloat(s);
+  return isNaN(n) ? null : Math.max(0, Math.min(10, n));
+}
+
+function formatMil(val) {
+  if (val === null || val === undefined || isNaN(val)) return '0,000';
+  return (Math.round(val * 1000) / 1000).toFixed(3).replace('.', ',');
+}
+
+function calcularAproveitamento(materia, notas = {}) {
+  const { tipo } = materia;
+  let mm = null;
+
+  if (tipo === 'PRATICA_1VC') {
+    const v = parseNota(notas.vc1);
+    if (v !== null) mm = v;
+  } else if (tipo === 'VC_VE') {
+    const vc = parseNota(notas.vc1);
+    const ve = parseNota(notas.ve1);
+    if (vc !== null && ve !== null) mm = (2 * vc + 1 * ve) / 3;
+    else if (vc !== null) mm = vc;
+  } else if (tipo === '2VC' || tipo === 'EF') {
+    const vc1 = parseNota(notas.vc1 !== undefined ? notas.vc1 : notas.taf1);
+    const vc2 = parseNota(notas.vc2 !== undefined ? notas.vc2 : (notas.taf2 !== undefined ? notas.taf2 : notas.ve1));
+    if (vc1 !== null && vc2 !== null) mm = (vc1 + vc2) / 2;
+    else if (vc1 !== null) mm = vc1;
+    else if (vc2 !== null) mm = vc2;
+  }
+
+  if (mm === null) {
+    return { mm: null, mf: null, status: 'Cursando', isVf: false };
+  }
+
+  const isEF = Boolean(materia.isEF || tipo === 'EF' || materia.id === 'c2_ed_fisica_2');
+  const notaIsencao = isEF ? REGRAS_2CFO.notaIsencaoEf : REGRAS_2CFO.notaIsencaoGeral;
+  const notaAprovacao = isEF ? REGRAS_2CFO.notaAprovacaoEf : REGRAS_2CFO.notaAprovacaoGeral;
+  const vf = parseNota(notas.vf);
+  const pegouVf = mm < notaIsencao || vf !== null;
+
+  if (!pegouVf) {
+    return { mm, mf: mm, status: 'Aprovado por Isenção', isVf: false };
+  }
+
+  if (vf !== null) {
+    const mf = (3 * mm + 1 * vf) / 4;
+    return {
+      mm,
+      mf,
+      status: mf >= notaAprovacao ? 'Aprovado em Exame' : 'Reprovado em Exame',
+      isVf: true,
+      notaVf: vf
+    };
+  }
+
+  return { mm, mf: mm, status: 'VF Pendente', isVf: true };
+}
+
+function calcularMetaReversa(materia, n = {}) {
+  const isEF = Boolean(materia.isEF || materia.tipo === 'EF' || materia.id === 'c2_ed_fisica_2');
+  const notaIsencao = isEF ? 6.0 : 7.0;
+  const notaAprovacao = isEF ? 6.0 : 5.0;
+
+  if (materia.tipo === 'VC_VE') {
+    const vc1 = parseNota(n.vc1);
+    const ve1 = parseNota(n.ve1);
+    if (vc1 !== null && ve1 === null) {
+      const req = Math.max(0, 3 * notaIsencao - 2 * vc1);
+      return { campo: 'VE1', label: 'Mín p/ isentar na VE1', valor: req };
+    }
+  } else if (materia.tipo === '2VC' || materia.tipo === 'EF') {
+    const vc1 = parseNota(n.vc1 ?? n.taf1);
+    const vc2 = parseNota(n.vc2 ?? n.taf2);
+    if (vc1 !== null && vc2 === null) {
+      const req = Math.max(0, 2 * notaIsencao - vc1);
+      return { campo: 'VC2', label: 'Mín p/ isentar na VC2', valor: req };
+    }
+  }
+
+  const ap = calcularAproveitamento(materia, n);
+  if (ap.isVf && ap.mm !== null && parseNota(n.vf) === null) {
+    const reqVf = Math.max(0, 4 * notaAprovacao - 3 * ap.mm);
+    return { campo: 'VF', label: 'Mín na VF p/ aprovar', valor: reqVf };
+  }
+
+  return null;
+}
+
+function isMateriaIncompleta(materia, notas) {
+  const n = notas[materia.id] || {};
+  const vc1 = parseNota(n.vc1 ?? n.taf1);
+  if (vc1 === null) return true;
+  if (materia.tipo === 'VC_VE') return parseNota(n.ve1) === null;
+  if (materia.tipo === '2VC' || materia.tipo === 'EF') return parseNota(n.vc2 ?? n.taf2) === null;
+  return false;
+}
+
+function formatarSgeData(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+export default function BoletimAsp28App({ cadete, onLogout }) {
+  const cadeteRe = formatarRe(cadete.re);
+
+  const [notas, setNotas] = useState({});
+  const [condutas, setCondutas] = useState(Array(12).fill(''));
+  const [notaAdminInput, setNotaAdminInput] = useState(cadete.notaAdmin2Cfo || '');
+  const [justificativa, setJustificativa] = useState('');
+  const [ultimaSyncSge, setUltimaSyncSge] = useState(null);
+  const [carregandoDados, setCarregandoDados] = useState(true);
+  const [registroConferenciaStatus, setRegistroConferenciaStatus] = useState(null);
+
+  // Filtros e UI
+  const [filtroStatus, setFiltroStatus] = useState('all');
+  const [busca, setBusca] = useState('');
+  const [modoGrade, setModoGrade] = useState(true);
+  const [feedback, setFeedback] = useState(null);
+
+  // Simulação
+  const [isModoSimulacao, setIsModoSimulacao] = useState(false);
+  const [notasBackupSim, setNotasBackupSim] = useState(null);
+  const [condutasBackupSim, setCondutasBackupSim] = useState(null);
+
+  // Modais
+  const [isCondutaModalOpen, setIsCondutaModalOpen] = useState(false);
+  const [isTafModalOpen, setIsTafModalOpen] = useState(false);
+  const [tafValues, setTafValues] = useState({ sem1_vc: '', sem1_ve: '', taf1: '', sem2_vc: '', sem2_ve: '', taf2: '' });
+
+  const [isSgeModalOpen, setIsSgeModalOpen] = useState(false);
+  const [sgeEtapa, setSgeEtapa] = useState('colar');
+  const [sgeTexto, setSgeTexto] = useState('');
+  const [sgeResultado, setSgeResultado] = useState(null);
+  const [sgeEdicoes, setSgeEdicoes] = useState({});
+  const [sgeFiltroStatus, setSgeFiltroStatus] = useState('todas');
+  const [sgeBusca, setSgeBusca] = useState('');
+
+  const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [backupUploadData, setBackupUploadData] = useState(null);
+
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfOpcoes, setPdfOpcoes] = useState({
+    incluirConduta: true,
+    incluirAuditoria: true,
+    incluirAssinaturas: true
+  });
+
+  const [isLimparModalOpen, setIsLimparModalOpen] = useState(false);
+  const [limparOpcoes, setLimparOpcoes] = useState({ intelectuais: true, conduta: true });
+  const [confirmacaoLimpar, setConfirmacaoLimpar] = useState(false);
+
+  const syncTimerRef = useRef(null);
+
+  const showFeedback = (msg, tipo = 'success') => {
+    setFeedback({ msg, tipo });
+    setTimeout(() => setFeedback(null), 4500);
+  };
+
+  // Carregar dados iniciais do RE específico
+  useEffect(() => {
+    let ativo = true;
+    async function init() {
+      setCarregandoDados(true);
+      const dados = await carregarDadosCadete(cadeteRe);
+      if (!ativo) return;
+      setNotas(dados.notas || {});
+      setCondutas(dados.condutas || Array(12).fill(''));
+      if (cadete.notaAdmin2Cfo) {
+        setNotaAdminInput(cadete.notaAdmin2Cfo);
+      } else if (dados.notaAdminManual) {
+        setNotaAdminInput(dados.notaAdminManual);
+      }
+      setUltimaSyncSge(dados.ultimaSincronizacaoSge || null);
+      setCarregandoDados(false);
+    }
+    init();
+    return () => {
+      ativo = false;
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    };
+  }, [cadeteRe, cadete.notaAdmin2Cfo]);
+
+  // Cálculos P1, P2 e Média Final 2º CFO
+  const { mediaConduta, mesesPreenchidosCount } = useMemo(() => {
+    const validas = condutas.map(parseNota).filter(v => v !== null);
+    if (validas.length === 0) return { mediaConduta: 0.0, mesesPreenchidosCount: 0 };
+    return {
+      mediaConduta: validas.reduce((a, b) => a + b, 0) / validas.length,
+      mesesPreenchidosCount: validas.length
+    };
+  }, [condutas]);
+
+  const mediaAnualEf = useMemo(() => {
+    const ef = notas['c2_ed_fisica_2'] || {};
+    const t1 = parseNota(ef.vc1 ?? ef.taf1);
+    const t2 = parseNota(ef.vc2 ?? ef.taf2 ?? ef.ve1);
+    if (t1 !== null && t2 !== null) return (t1 + t2) / 2;
+    if (t1 !== null) return t1;
+    if (t2 !== null) return t2;
+    return 0.0;
+  }, [notas]);
+
+  const calculos = useMemo(() => {
+    let somaMf = 0;
+    let countMaterias = 0;
+    let totalIsentas = 0;
+    let totalEmVf = 0;
+
+    MATERIAS_2CFO.forEach(m => {
+      const ap = calcularAproveitamento(m, notas[m.id] || {});
+      if (ap.mf !== null) {
+        somaMf += ap.mf;
+        countMaterias++;
+      }
+      if (ap.isVf) totalEmVf++;
+      else if (ap.status.includes('Aprovado') || ap.status.includes('Isenção')) totalIsentas++;
+    });
+
+    const mediaIntelectual = countMaterias > 0 ? somaMf / countMaterias : 0.0;
+    const notaPeriodo = (2 * mediaIntelectual + 1 * mediaConduta) / 3;
+
+    return {
+      mediaIntelectual,
+      mediaConduta,
+      mesesPreenchidosCount,
+      notaPeriodo,
+      countMaterias,
+      totalIsentas,
+      totalEmVf
+    };
+  }, [notas, mediaConduta, mesesPreenchidosCount]);
+
+  const totalFaltamPreencher = useMemo(() => {
+    return MATERIAS_2CFO.filter(m => isMateriaIncompleta(m, notas)).length;
+  }, [notas]);
+
+  const materiasComNotaCount = useMemo(() => {
+    return MATERIAS_2CFO.filter(m => {
+      const n = notas[m.id];
+      return n && Object.values(n).some(v => v !== undefined && v !== null && String(v).trim() !== '');
+    }).length;
+  }, [notas]);
+
+  // Comparação Automática: Nota Calculada × Nota da Administração
+  const auditoria = useMemo(() => {
+    const notaAdminNum = parseNota(notaAdminInput);
+    const notaCalcNum = calculos.notaPeriodo;
+    if (notaAdminNum === null) {
+      return {
+        temNotaAdmin: false,
+        notaAdminNum: null,
+        notaCalcNum,
+        diferenca: null,
+        status: 'aguardando'
+      };
+    }
+    const diff = notaCalcNum - notaAdminNum;
+    const isDivergente = Math.abs(diff) > 0.002;
+    return {
+      temNotaAdmin: true,
+      notaAdminNum,
+      notaCalcNum,
+      diferenca: diff,
+      status: isDivergente ? 'divergencia' : 'conferido_ok'
+    };
+  }, [notaAdminInput, calculos.notaPeriodo]);
+
+  // Persistência em segundo plano (debounce para digitação fluida)
+  const agendarSync = (payloadExtra) => {
+    if (isModoSimulacao) return;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      salvarDadosCadete(cadeteRe, {
+        nome: cadete.nome,
+        notaP2: calculos.mediaIntelectual.toFixed(3),
+        notaP1: calculos.mediaConduta.toFixed(3),
+        notaCalculada2Cfo: calculos.notaPeriodo.toFixed(3),
+        diferenca: auditoria.diferenca !== null ? auditoria.diferenca.toFixed(3) : undefined,
+        statusConferencia: auditoria.status,
+        ...payloadExtra
+      });
+    }, 350);
+  };
+
+  const handleAtualizarNota = (materiaId, campo, valor) => {
+    setNotas(prev => {
+      const updated = {
+        ...prev,
+        [materiaId]: {
+          ...(prev[materiaId] || {}),
+          [campo]: valor
+        }
+      };
+      if (!isModoSimulacao) {
+        agendarSync({ notas: updated });
+      }
+      return updated;
+    });
+  };
+
+  const handleAtualizarNotaAdmin = (val) => {
+    setNotaAdminInput(val);
+    if (!isModoSimulacao) {
+      agendarSync({ notaAdminManual: val });
+    }
+  };
+
+  const handleAplicarTaf = () => {
+    const t1 = String(tafValues.taf1 || '').trim();
+    const t2 = String(tafValues.taf2 || '').trim();
+    setNotas(prev => {
+      const updated = {
+        ...prev,
+        c2_ed_fisica_2: {
+          ...(prev.c2_ed_fisica_2 || {}),
+          vc1: t1,
+          vc2: t2,
+          taf1: t1,
+          taf2: t2,
+          ef_sem1_vc: tafValues.sem1_vc || '',
+          ef_sem1_ve: tafValues.sem1_ve || '',
+          ef_sem2_vc: tafValues.sem2_vc || '',
+          ef_sem2_ve: tafValues.sem2_ve || ''
+        }
+      };
+      if (!isModoSimulacao) agendarSync({ notas: updated });
+      return updated;
+    });
+    setIsTafModalOpen(false);
+    showFeedback('✓ Notas de Educação Física aplicadas no boletim!');
+  };
+
+  // Módulo SGE
+  const handleAnalisarSge = () => {
+    if (!sgeTexto.trim()) {
+      showFeedback('Cole o texto copiado da tela de notas do SGE antes de prosseguir.', 'error');
+      return;
+    }
+    const resultado = parseSgeTexto(sgeTexto, MATERIAS_2CFO, notas);
+    if (!resultado.sucesso) {
+      showFeedback(resultado.mensagem || 'Não foi possível identificar matérias no texto.', 'error');
+      return;
+    }
+    const edicoes = {};
+    resultado.materiasGrade.forEach(m => {
+      edicoes[m.id] = {
+        vc1: m.notas.vc1 || '',
+        vc2: m.notas.vc2 || '',
+        ve1: m.notas.ve1 || '',
+        ve2: m.notas.ve2 || '',
+        vf: m.notas.vf || '',
+        ...(m.notas.ef_sem1_vc ? { ef_sem1_vc: m.notas.ef_sem1_vc } : {}),
+        ...(m.notas.ef_sem1_ve ? { ef_sem1_ve: m.notas.ef_sem1_ve } : {}),
+        ...(m.notas.ef_sem2_vc ? { ef_sem2_vc: m.notas.ef_sem2_vc } : {}),
+        ...(m.notas.ef_sem2_ve ? { ef_sem2_ve: m.notas.ef_sem2_ve } : {}),
+        modificado: false
+      };
+    });
+    setSgeResultado(resultado);
+    setSgeEdicoes(edicoes);
+    setSgeFiltroStatus('todas');
+    setSgeBusca('');
+    setSgeEtapa('conferencia');
+    showFeedback(`Identificadas ${resultado.estatisticas.totalLidas} de 29 matérias do SGE!`);
+  };
+
+  const handleRatificarSge = async () => {
+    const sanitizar = v => {
+      if (v === undefined || v === null || String(v).trim() === '') return '';
+      const n = parseNota(v);
+      return n === null ? '' : n.toFixed(3).replace('.', ',');
+    };
+    const novasNotas = { ...notas };
+    Object.entries(sgeEdicoes).forEach(([matId, n]) => {
+      const sVc1 = sanitizar(n.vc1);
+      const sVc2 = sanitizar(n.vc2);
+      const sVe1 = sanitizar(n.ve1);
+      const sVe2 = sanitizar(n.ve2);
+      const sVf = sanitizar(n.vf);
+      const isEF = matId === 'c2_ed_fisica_2';
+
+      novasNotas[matId] = {
+        ...(novasNotas[matId] || {}),
+        ...(sVc1 !== '' ? { vc1: sVc1 } : {}),
+        ...(sVc2 !== '' ? { vc2: sVc2 } : {}),
+        ...(sVe1 !== '' ? { ve1: sVe1 } : {}),
+        ...(sVe2 !== '' ? { ve2: sVe2 } : {}),
+        ...(sVf !== '' ? { vf: sVf } : {}),
+        ...(isEF && sVc1 !== '' ? { taf1: sVc1 } : {}),
+        ...(isEF && sVc2 !== '' ? { taf2: sVc2 } : {}),
+        ...(isEF && n.ef_sem1_vc ? { ef_sem1_vc: n.ef_sem1_vc } : {}),
+        ...(isEF && n.ef_sem1_ve ? { ef_sem1_ve: n.ef_sem1_ve } : {}),
+        ...(isEF && n.ef_sem2_vc ? { ef_sem2_vc: n.ef_sem2_vc } : {}),
+        ...(isEF && n.ef_sem2_ve ? { ef_sem2_ve: n.ef_sem2_ve } : {})
+      };
+    });
+
+    const agoraIso = new Date().toISOString();
+    setNotas(novasNotas);
+    setUltimaSyncSge(agoraIso);
+    setIsSgeModalOpen(false);
+    await salvarDadosCadete(cadeteRe, {
+      nome: cadete.nome,
+      notas: novasNotas,
+      ultimaSincronizacaoSge: agoraIso
+    });
+    showFeedback('✅ Notas do SGE importadas e salvas no seu boletim!');
+  };
+
+  // Registrar conferência OK ou Divergência
+  const handleRegistrarConferencia = async () => {
+    if (!auditoria.temNotaAdmin) {
+      showFeedback('Informe a nota divulgada pela Administração antes de registrar a conferência.', 'error');
+      return;
+    }
+    const codigo = gerarCodigoAutenticidade(cadeteRe);
+    const res = await registrarConferenciaOuDivergencia({
+      re: cadeteRe,
+      nome_completo: cadete.nome,
+      nota_admin_2cfo: auditoria.notaAdminNum.toFixed(3),
+      nota_calculada_2cfo: auditoria.notaCalcNum.toFixed(3),
+      nota_p2: calculos.mediaIntelectual.toFixed(3),
+      nota_p1: calculos.mediaConduta.toFixed(3),
+      diferenca: auditoria.diferenca.toFixed(3),
+      status: auditoria.status,
+      justificativa: justificativa.trim(),
+      codigo_comprovante: codigo
+    });
+
+    await salvarDadosCadete(cadeteRe, {
+      nome: cadete.nome,
+      notaAdminManual: notaAdminInput,
+      notaP2: calculos.mediaIntelectual.toFixed(3),
+      notaP1: calculos.mediaConduta.toFixed(3),
+      notaCalculada2Cfo: calculos.notaPeriodo.toFixed(3),
+      diferenca: auditoria.diferenca.toFixed(3),
+      statusConferencia: auditoria.status
+    });
+
+    setRegistroConferenciaStatus({
+      codigo,
+      status: auditoria.status,
+      remoto: res.remoto
+    });
+    showFeedback(
+      auditoria.status === 'divergencia'
+        ? `⚠️ Divergência registrada! Chave: ${codigo}. Gere o PDF comprobatório ao lado.`
+        : `✓ Conferência confirmada! Chave: ${codigo}.`
+    );
+  };
+
+  // Gerar Documento Comprobatório (PDF)
+  const handleGerarPdf = async (acao = 'download') => {
+    try {
+      setPdfLoading(true);
+      const codigo = registroConferenciaStatus?.codigo || gerarCodigoAutenticidade(cadeteRe);
+      const res = await gerarEspelhoPdf({
+        cadete: {
+          re: cadeteRe,
+          nomeCompleto: cadete.nome,
+          nome: cadete.nome,
+          nota1Cfo: cadete.nota1Cfo,
+          pos1Cfo: cadete.pos1Cfo
+        },
+        materiasLista: MATERIAS_2CFO,
+        notas,
+        condutas,
+        regrasConfig: REGRAS_2CFO,
+        calculos,
+        auditoria: {
+          notaCalculada: calculos.notaPeriodo,
+          notaAdmin: auditoria.notaAdminNum,
+          diferenca: auditoria.diferenca,
+          status: auditoria.status,
+          justificativa: justificativa.trim(),
+          codigoComprovante: codigo
+        },
+        opcoes: pdfOpcoes,
+        acao
+      });
+      if (res?.sucesso) {
+        showFeedback(
+          acao === 'download'
+            ? `✓ Documento comprobatório gerado: ${res.nomeArquivo}`
+            : '✓ Documento pronto para visualização/impressão!'
+        );
+      }
+    } catch (err) {
+      showFeedback('Erro ao gerar documento em PDF.', 'error');
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
+  // Limpar Notas com confirmação obrigatória
+  const handleConfirmarLimparNotas = async () => {
+    if ((!limparOpcoes.intelectuais && !limparOpcoes.conduta) || !confirmacaoLimpar) return;
+    const payload = { nome: cadete.nome };
+    const partes = [];
+
+    if (limparOpcoes.intelectuais) {
+      setNotas({});
+      setTafValues({ sem1_vc: '', sem1_ve: '', taf1: '', sem2_vc: '', sem2_ve: '', taf2: '' });
+      payload.notas = {};
+      partes.push('notas intelectuais');
+    }
+    if (limparOpcoes.conduta) {
+      const vazias = Array(12).fill('');
+      setCondutas(vazias);
+      payload.condutas = vazias;
+      partes.push('notas de conduta escolar');
+    }
+    if (!isModoSimulacao) {
+      await salvarDadosCadete(cadeteRe, payload);
+    }
+    setIsLimparModalOpen(false);
+    setConfirmacaoLimpar(false);
+    showFeedback(`✓ ${partes.join(' e ').replace(/^\w/, c => c.toUpperCase())} apagadas com sucesso!`);
+  };
+
+  // Simulação
+  const handleAlternarSimulacao = () => {
+    if (!isModoSimulacao) {
+      setNotasBackupSim(JSON.parse(JSON.stringify(notas)));
+      setCondutasBackupSim([...condutas]);
+      setIsModoSimulacao(true);
+      showFeedback('🔮 Modo Simulação ativado: suas notas reais estão protegidas.');
+    } else {
+      if (notasBackupSim) setNotas(notasBackupSim);
+      if (condutasBackupSim) setCondutas(condutasBackupSim);
+      setIsModoSimulacao(false);
+      setNotasBackupSim(null);
+      setCondutasBackupSim(null);
+      showFeedback('Modo Simulação desativado. Notas reais restauradas.');
+    }
+  };
+
+  // Backup JSON
+  const handleExportarBackup = () => {
+    const payload = {
+      versao: 'asp28-1.0',
+      exportadoEm: new Date().toISOString(),
+      cadete: { re: cadeteRe, nome: cadete.nome },
+      notas,
+      condutas,
+      notaAdminInput
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `backup_asp28_${cadeteRe.replace('-', '')}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showFeedback('✓ Cópia de segurança baixada!');
+  };
+
+  const handleCarregarBackup = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        setBackupUploadData({
+          nomeArquivo: file.name,
+          cadeteNome: data.cadete?.nome || 'Cadete',
+          cadeteRe: data.cadete?.re || '—',
+          qtdNotas: data.notas ? Object.keys(data.notas).length : 0,
+          rawPayload: data
+        });
+      } catch {
+        showFeedback('Arquivo JSON inválido.', 'error');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleRestaurarBackup = async () => {
+    if (!backupUploadData?.rawPayload) return;
+    const { rawPayload } = backupUploadData;
+    const novosDados = { nome: cadete.nome };
+    if (rawPayload.notas) {
+      setNotas(rawPayload.notas);
+      novosDados.notas = rawPayload.notas;
+    }
+    if (Array.isArray(rawPayload.condutas) && rawPayload.condutas.length === 12) {
+      setCondutas(rawPayload.condutas);
+      novosDados.condutas = rawPayload.condutas;
+    }
+    if (rawPayload.notaAdminInput !== undefined) {
+      setNotaAdminInput(rawPayload.notaAdminInput);
+      novosDados.notaAdminManual = rawPayload.notaAdminInput;
+    }
+    await salvarDadosCadete(cadeteRe, novosDados);
+    setBackupUploadData(null);
+    setIsBackupModalOpen(false);
+    showFeedback('✓ Backup restaurado com sucesso!');
+  };
+
+  const materiasFiltradas = useMemo(() => {
+    return MATERIAS_2CFO.filter(m => {
+      if (busca.trim() && !m.nome.toLowerCase().includes(busca.toLowerCase())) return false;
+      const ap = calcularAproveitamento(m, notas[m.id] || {});
+      if (filtroStatus === 'falta') return isMateriaIncompleta(m, notas);
+      if (filtroStatus === 'iso') return !ap.isVf && (ap.status.includes('Aprovado') || ap.status.includes('Isenção'));
+      if (filtroStatus === 'vf') return ap.isVf;
+      if (filtroStatus === 'ef') return Boolean(m.isEF || m.id === 'c2_ed_fisica_2');
+      return true;
+    });
+  }, [busca, filtroStatus, notas]);
+
+  return (
+    <div className="wrap">
+      {/* CABEÇALHO DO CADETE ASP 2028 */}
+      <div className="top" style={{ marginBottom: '12px' }}>
+        <div className="who">
+          <span className="pill">
+            {ICONS.user}
+            <span><strong>{cadete.nome}</strong> · RE {cadeteRe}</span>
+          </span>
+          <span className="pill" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8', fontWeight: '700' }}>
+            2º CFO · Aspirantes 2028
+          </span>
+          <span className="pill" style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
+            {isSupabaseAtivo() ? '🟢 Nuvem Supabase ativa' : '🟡 Salvo no navegador'}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            className="pill"
+            onClick={() => {
+              setSgeEtapa('colar');
+              setSgeTexto('');
+              setSgeResultado(null);
+              setIsSgeModalOpen(true);
+            }}
+            style={{
+              cursor: 'pointer',
+              background: 'linear-gradient(135deg, rgba(5, 150, 105, 0.08), rgba(16, 185, 129, 0.14))',
+              borderColor: '#059669',
+              color: '#047857',
+              fontWeight: '700'
+            }}
+          >
+            <span>📥</span>
+            <span>Importar do SGE</span>
+          </button>
+
+          {ultimaSyncSge && (
+            <span className="sge-sync-badge">✓ SGE: {formatarSgeData(ultimaSyncSge)}</span>
+          )}
+
+          <button
+            className={`pill ${isModoSimulacao ? 'active' : ''}`}
+            onClick={handleAlternarSimulacao}
+            style={{
+              cursor: 'pointer',
+              background: isModoSimulacao ? 'linear-gradient(135deg, #7c3aed, #4f46e5)' : undefined,
+              color: isModoSimulacao ? '#fff' : undefined,
+              borderColor: isModoSimulacao ? '#7c3aed' : undefined,
+              fontWeight: '700'
+            }}
+          >
+            <span>🔮</span>
+            <span>{isModoSimulacao ? 'Simulação ATIVA' : 'Modo Simulação'}</span>
+          </button>
+
+          <button
+            className="pill"
+            onClick={onLogout}
+            style={{ cursor: 'pointer', fontWeight: '700', color: '#475569' }}
+            title="Sair e consultar outro RE"
+          >
+            🚪 Trocar Cadete
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div style={{
+          position: 'fixed',
+          top: '18px',
+          right: '18px',
+          zIndex: 10050,
+          background: feedback.tipo === 'error' ? '#991b1b' : '#065f46',
+          color: '#fff',
+          padding: '12px 16px',
+          borderRadius: '12px',
+          boxShadow: '0 10px 28px rgba(0,0,0,0.2)',
+          fontSize: '13px',
+          fontWeight: '700',
+          maxWidth: '420px'
+        }}>
+          {feedback.msg}
+        </div>
+      )}
+
+      {carregandoDados ? (
+        <div className="panel" style={{ padding: '40px', textAlign: 'center', color: 'var(--muted)' }}>
+          Carregando notas do 2º CFO para RE {cadeteRe}...
+        </div>
+      ) : (
+        <>
+          {/* HERO GRID: CÁLCULO 2º CFO + AUDITORIA VS ADMINISTRAÇÃO */}
+          <div className="grid2">
+            {/* Card Esquerdo: Nota Calculada (P2 + P1) */}
+            <div className="card">
+              <div className="top">
+                <h2>Minha Nota Calculada (2º CFO)</h2>
+                <span className="tag solid">
+                  Aspirantes 2028 · 29 matérias
+                </span>
+              </div>
+
+              <div className="hero">
+                <div>
+                  <span className="label">MÉDIA FINAL (2º CFO)</span>
+                  <div className="big num">{formatMil(calculos.notaPeriodo)}</div>
+                  <div className="formula">(2 × P2 + 1 × P1) ÷ 3</div>
+                </div>
+
+                <div className="rank">
+                  <div className="rank-row">
+                    <div className="medal default">
+                      {totalFaltamPreencher === 0 ? '✓' : '📝'}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <small>
+                        <span>Preenchimento</span>
+                        <i>29 disciplinas</i>
+                      </small>
+                      <strong>{29 - totalFaltamPreencher} / 29 matérias</strong>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
+                    {totalFaltamPreencher === 0
+                      ? '✓ Todas as 29 matérias preenchidas'
+                      : `Faltam ${totalFaltamPreencher} matérias (use "Importar do SGE")`}
+                  </div>
+                </div>
+              </div>
+
+              <div className="metrics">
+                <div>
+                  <span className="k">Intelectual (P2)</span>
+                  <span className="v num">{formatMil(calculos.mediaIntelectual)}</span>
+                  <div className="bar"><span style={{ width: `${Math.min(100, calculos.mediaIntelectual * 10)}%` }} /></div>
+                  <span className="foot"><span className="chip">{calculos.countMaterias} apuradas</span></span>
+                </div>
+
+                <div className="interactive" style={{ cursor: 'pointer' }} onClick={() => setIsCondutaModalOpen(true)}>
+                  <span className="k">Conduta (P1)</span>
+                  <div className="vrow">
+                    <span className="v num">{formatMil(mediaConduta)}</span>
+                    <button className="edit-btn" type="button" aria-label="Editar conduta">{ICONS.edit}</button>
+                  </div>
+                  <div className="bar"><span style={{ width: `${Math.min(100, mediaConduta * 10)}%` }} /></div>
+                  <span className="foot"><span className="chip">{mesesPreenchidosCount} / 12 meses</span></span>
+                </div>
+
+                <div
+                  className="interactive"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => {
+                    const ef = notas['c2_ed_fisica_2'] || {};
+                    setTafValues({
+                      sem1_vc: ef.ef_sem1_vc || '',
+                      sem1_ve: ef.ef_sem1_ve || '',
+                      taf1: ef.vc1 || ef.taf1 || '',
+                      sem2_vc: ef.ef_sem2_vc || '',
+                      sem2_ve: ef.ef_sem2_ve || '',
+                      taf2: ef.vc2 || ef.taf2 || ''
+                    });
+                    setIsTafModalOpen(true);
+                  }}
+                >
+                  <span className="k">TAF Anual</span>
+                  <span className="v num">{formatMil(mediaAnualEf)}</span>
+                  <div className="bar"><span style={{ width: `${Math.min(100, mediaAnualEf * 10)}%` }} /></div>
+                  <span className="foot"><span className="chip">EF II (2 VCs)</span></span>
+                </div>
+
+                <div>
+                  <span className="k">Situação</span>
+                  <span className={`v num ${calculos.totalEmVf > 0 ? 'warn' : ''}`} style={calculos.totalEmVf === 0 ? { color: 'var(--green)' } : {}}>
+                    {calculos.totalEmVf > 0 ? `${calculos.totalEmVf} em VF` : 'Isento'}
+                  </span>
+                  <div className="bar"><span style={{ width: '100%', background: calculos.totalEmVf > 0 ? 'var(--amber)' : 'var(--green)' }} /></div>
+                  <span className="foot"><span className={`chip ${calculos.totalEmVf > 0 ? 'warn' : 'ok'}`}>{calculos.totalIsentas} isentas</span></span>
+                </div>
+              </div>
+            </div>
+
+            {/* Card Direito: CONFERÊNCIA VS ADMINISTRAÇÃO + PDF COMPROBATÓRIO */}
+            <div className={`card ${auditoria.status === 'conferido_ok' ? 'green' : ''}`} style={{
+              '--c': auditoria.status === 'divergencia' ? '#dc2626' : (auditoria.status === 'conferido_ok' ? 'var(--green)' : 'var(--blue)'),
+              borderColor: auditoria.status === 'divergencia' ? '#fca5a5' : (auditoria.status === 'conferido_ok' ? '#86efac' : 'var(--line)'),
+              background: auditoria.status === 'divergencia'
+                ? 'linear-gradient(180deg, rgba(254, 242, 242, 0.75), #fff)'
+                : (auditoria.status === 'conferido_ok' ? 'linear-gradient(180deg, rgba(236, 253, 245, 0.75), #fff)' : 'var(--surface)')
+            }}>
+              <div className="top">
+                <h2>Conferência vs. Administração (2º CFO)</h2>
+                {cadete.nota1Cfo && (
+                  <span className="tag" style={{ fontSize: '11.5px' }}>
+                    1º CFO: {cadete.nota1Cfo}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '12px' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--track)', border: '1px solid var(--line)' }}>
+                  <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase' }}>
+                    Nota Divulgada pela Admin
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="Ex: 9,650"
+                    value={notaAdminInput}
+                    onChange={e => handleAtualizarNotaAdmin(e.target.value)}
+                    className="ds-input num"
+                    style={{
+                      marginTop: '6px',
+                      width: '100%',
+                      fontSize: '20px',
+                      fontWeight: '800',
+                      textAlign: 'center',
+                      height: '40px',
+                      borderRadius: '10px',
+                      background: '#fff'
+                    }}
+                  />
+                  <small style={{ display: 'block', marginTop: '4px', fontSize: '10.5px', color: 'var(--muted)' }}>
+                    {cadete.notaAdmin2Cfo ? 'Puxada da lista oficial' : 'Digite a nota que a Adm lançou'}
+                  </small>
+                </div>
+
+                <div style={{
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: `1.5px solid ${auditoria.status === 'divergencia' ? '#dc2626' : (auditoria.status === 'conferido_ok' ? '#059669' : 'var(--line)')}`,
+                  background: '#fff',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  textAlign: 'center'
+                }}>
+                  <span style={{ fontSize: '10.5px', fontWeight: '700', color: 'var(--muted)', textTransform: 'uppercase' }}>
+                    Resultado da Conferência
+                  </span>
+                  {!auditoria.temNotaAdmin ? (
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--muted)', marginTop: '8px' }}>
+                      Informe a nota da Administração ao lado
+                    </div>
+                  ) : auditoria.status === 'conferido_ok' ? (
+                    <>
+                      <div style={{ fontSize: '18px', fontWeight: '800', color: '#059669', marginTop: '4px' }}>
+                        ✓ CONFERE
+                      </div>
+                      <small style={{ fontSize: '11px', color: '#047857' }}>
+                        Diferença: 0,000 pts
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: '18px', fontWeight: '800', color: '#dc2626', marginTop: '4px' }}>
+                        ⚠️ DIVERGÊNCIA
+                      </div>
+                      <small style={{ fontSize: '12px', fontWeight: '800', color: '#b91c1c' }}>
+                        {auditoria.diferenca > 0 ? '+' : ''}{formatMil(auditoria.diferenca)} pts
+                      </small>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {auditoria.status === 'divergencia' && (
+                <div style={{ marginBottom: '10px' }}>
+                  <input
+                    type="text"
+                    className="ds-input"
+                    placeholder="Observação opcional (ex: nota de Conduta ou disciplina divergente)"
+                    value={justificativa}
+                    onChange={e => setJustificativa(e.target.value)}
+                    style={{ width: '100%', fontSize: '12px', borderRadius: '10px' }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: 'auto' }}>
+                <button
+                  type="button"
+                  className="ds-btn primary"
+                  onClick={() => setIsPdfModalOpen(true)}
+                  style={{ flex: 1, minWidth: '190px', fontWeight: '700', fontSize: '12.5px' }}
+                >
+                  {ICONS.file} Gerar Documento Comprobatório (PDF)
+                </button>
+
+                {auditoria.temNotaAdmin && (
+                  <button
+                    type="button"
+                    className={`ds-btn ${auditoria.status === 'divergencia' ? 'danger' : 'success'}`}
+                    onClick={handleRegistrarConferencia}
+                    style={{ fontWeight: '700', fontSize: '12.5px' }}
+                  >
+                    {auditoria.status === 'divergencia' ? '📩 Registrar Divergência' : '✓ Confirmar Conferência'}
+                  </button>
+                )}
+              </div>
+
+              {registroConferenciaStatus && (
+                <div style={{ marginTop: '8px', fontSize: '11.5px', color: '#047857', fontWeight: '600' }}>
+                  ✓ Protocolo registrado: <code>{registroConferenciaStatus.codigo}</code>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* PAINEL DAS 29 DISCIPLINAS */}
+          <section className="panel">
+            <div className="row">
+              <div className="filters">
+                <button className="f" aria-pressed={filtroStatus === 'all'} onClick={() => setFiltroStatus('all')}>
+                  Todas (29)
+                </button>
+                <button className={`f ${totalFaltamPreencher > 0 ? 'warn' : ''}`} aria-pressed={filtroStatus === 'falta'} onClick={() => setFiltroStatus('falta')}>
+                  Falta preencher ({totalFaltamPreencher})
+                </button>
+                <button className="f" aria-pressed={filtroStatus === 'iso'} onClick={() => setFiltroStatus('iso')}>
+                  Isentas ({calculos.totalIsentas})
+                </button>
+                <button className="f" aria-pressed={filtroStatus === 'vf'} onClick={() => setFiltroStatus('vf')}>
+                  Em VF ({calculos.totalEmVf})
+                </button>
+                <button className="f" aria-pressed={filtroStatus === 'ef'} onClick={() => setFiltroStatus('ef')}>
+                  Ed. Física (1)
+                </button>
+              </div>
+
+              <div className="tools">
+                <div className="seg">
+                  <button aria-pressed={modoGrade} aria-label="Grade" onClick={() => setModoGrade(true)}>{ICONS.grid}</button>
+                  <button aria-pressed={!modoGrade} aria-label="Lista" onClick={() => setModoGrade(false)}>{ICONS.rows}</button>
+                </div>
+
+                <label className="search">
+                  {ICONS.search}
+                  <input placeholder="Buscar disciplina..." value={busca} onChange={e => setBusca(e.target.value)} />
+                </label>
+
+                <button
+                  type="button"
+                  className="ds-btn"
+                  onClick={() => {
+                    setSgeEtapa('colar');
+                    setSgeTexto('');
+                    setSgeResultado(null);
+                    setIsSgeModalOpen(true);
+                  }}
+                  style={{ fontSize: '12px', fontWeight: '700', borderColor: '#059669', color: '#047857', background: 'rgba(5,150,105,0.08)' }}
+                >
+                  📥 Importar do SGE
+                </button>
+
+                <button
+                  type="button"
+                  className="ds-btn"
+                  onClick={() => { setBackupUploadData(null); setIsBackupModalOpen(true); }}
+                  style={{ fontSize: '12px', fontWeight: '700' }}
+                >
+                  {ICONS.database} Backup
+                </button>
+
+                <button
+                  type="button"
+                  className="ds-btn"
+                  onClick={() => setIsPdfModalOpen(true)}
+                  style={{ fontSize: '12px', fontWeight: '700', borderColor: 'var(--blue)', color: 'var(--blue)' }}
+                >
+                  {ICONS.file} PDF Comprobatório
+                </button>
+
+                <button
+                  type="button"
+                  className="ds-btn"
+                  onClick={() => {
+                    setLimparOpcoes({
+                      intelectuais: materiasComNotaCount > 0 || mesesPreenchidosCount === 0,
+                      conduta: mesesPreenchidosCount > 0 || materiasComNotaCount === 0
+                    });
+                    setConfirmacaoLimpar(false);
+                    setIsLimparModalOpen(true);
+                  }}
+                  style={{ fontSize: '12px', fontWeight: '700', borderColor: '#dc2626', color: '#b91c1c', background: 'rgba(220,38,38,0.07)' }}
+                >
+                  {ICONS.trash} Limpar Notas
+                </button>
+              </div>
+            </div>
+
+            <div className={modoGrade ? 'grid' : 'list'} style={{ marginTop: '14px' }}>
+              {materiasFiltradas.map(m => {
+                const n = notas[m.id] || {};
+                const ap = calcularAproveitamento(m, n);
+                const meta = calcularMetaReversa(m, n);
+                const isEF = Boolean(m.isEF || m.id === 'c2_ed_fisica_2');
+                const isPratica = m.tipo === 'PRATICA_1VC';
+                const temVc2 = (m.tipo === '2VC' || isEF) && !isPratica;
+                const temVe1 = m.tipo === 'VC_VE';
+
+                return (
+                  <div key={m.id} className={`m-card ${ap.isVf ? 'vf' : ''}`}>
+                    <div className="m-top">
+                      <div>
+                        <div className="m-name">{m.nome}</div>
+                        <div className="m-meta">
+                          <span>{m.ch}h</span>
+                          <span>·</span>
+                          <span>{isEF ? 'Ed. Física (2 VCs)' : (isPratica ? 'Prática (1 VC)' : (temVc2 ? '2 VCs' : 'VC + VE'))}</span>
+                        </div>
+                      </div>
+                      <div className="m-right">
+                        <span className="m-mf num">{ap.mf !== null ? formatMil(ap.mf) : '—'}</span>
+                        <span className={`chip ${ap.isVf ? 'warn' : (ap.mf !== null ? 'ok' : '')}`} style={{ fontSize: '10.5px' }}>
+                          {ap.status === 'Aprovado por Isenção' ? 'Isento' : ap.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="m-inputs">
+                      <label>
+                        <span>{isEF ? 'VC1 (1º Sem)' : 'VC1'}</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="—"
+                          value={n.vc1 ?? ''}
+                          onChange={e => handleAtualizarNota(m.id, 'vc1', e.target.value)}
+                        />
+                      </label>
+
+                      {temVc2 && (
+                        <label>
+                          <span>{isEF ? 'VC2 (2º Sem)' : 'VC2'}</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="—"
+                            value={n.vc2 ?? ''}
+                            onChange={e => handleAtualizarNota(m.id, 'vc2', e.target.value)}
+                          />
+                        </label>
+                      )}
+
+                      {temVe1 && (
+                        <label>
+                          <span>VE1</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="—"
+                            value={n.ve1 ?? ''}
+                            onChange={e => handleAtualizarNota(m.id, 've1', e.target.value)}
+                          />
+                        </label>
+                      )}
+
+                      {(ap.isVf || parseNota(n.vf) !== null) && (
+                        <label className="vf-box">
+                          <span>VF</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="—"
+                            value={n.vf ?? ''}
+                            onChange={e => handleAtualizarNota(m.id, 'vf', e.target.value)}
+                          />
+                        </label>
+                      )}
+                    </div>
+
+                    {meta && (
+                      <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--blue)', fontWeight: '600' }}>
+                        🎯 {meta.label}: <strong>{meta.valor > 10 ? 'Acima de 10,000' : formatMil(meta.valor)}</strong>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* MODAL CONDUTA ESCOLAR */}
+      {isCondutaModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsCondutaModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '600px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{ICONS.edit} Conduta Escolar Mensal (P1) — 2º CFO</h3>
+              <button className="link" onClick={() => setIsCondutaModalOpen(false)}>{ICONS.close}</button>
+            </div>
+            <div className="modal-body">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
+                {condutas.map((val, idx) => (
+                  <div key={idx}>
+                    <label className="label" style={{ fontSize: '11px' }}>Mês {idx + 1}</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="—"
+                      value={val}
+                      onChange={e => {
+                        const up = [...condutas];
+                        up[idx] = e.target.value;
+                        setCondutas(up);
+                      }}
+                      className="ds-input num"
+                      style={{ textAlign: 'center', fontWeight: '700' }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div style={{ padding: '14px', background: 'var(--track)', borderRadius: '12px', textAlign: 'center' }}>
+                <span className="label">MÉDIA DE CONDUTA (P1):</span>
+                <div className="big num" style={{ fontSize: '32px', color: 'var(--blue)' }}>{formatMil(mediaConduta)}</div>
+                <small style={{ color: 'var(--muted)' }}>{mesesPreenchidosCount} de 12 meses preenchidos</small>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button
+                className="ds-btn primary"
+                onClick={async () => {
+                  setIsCondutaModalOpen(false);
+                  if (!isModoSimulacao) await salvarDadosCadete(cadeteRe, { nome: cadete.nome, condutas });
+                  showFeedback('✓ Notas de conduta salvas!');
+                }}
+              >
+                {ICONS.check} Salvar Conduta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TAF / EDUCAÇÃO FÍSICA */}
+      {isTafModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsTafModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '540px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{ICONS.user} Calculadora de Educação Física II</h3>
+              <button className="link" onClick={() => setIsTafModalOpen(false)}>{ICONS.close}</button>
+            </div>
+            <div className="modal-body">
+              <div style={{ fontSize: '12px', color: 'var(--ink)', background: 'var(--blue-soft)', padding: '10px 12px', borderRadius: '10px' }}>
+                Cada semestre é calculado por <code>(2×VC + 1×VE) ÷ 3</code>. A Média Final de EF é <code>(VC1 + VC2) ÷ 2</code>.
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={{ border: '1px solid var(--line)', padding: '12px', borderRadius: '12px' }}>
+                  <strong style={{ fontSize: '13px', color: 'var(--blue)' }}>1º Semestre (VC1)</strong>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginTop: '8px' }}>
+                    <input className="ds-input num" placeholder="VC1" value={tafValues.sem1_vc} onChange={e => {
+                      const v = e.target.value;
+                      const vc = parseNota(v);
+                      const ve = parseNota(tafValues.sem1_ve);
+                      setTafValues(p => ({ ...p, sem1_vc: v, taf1: vc !== null && ve !== null ? ((2 * vc + ve) / 3).toFixed(3) : (vc !== null ? String(vc) : p.taf1) }));
+                    }} />
+                    <input className="ds-input num" placeholder="VE1" value={tafValues.sem1_ve} onChange={e => {
+                      const v = e.target.value;
+                      const vc = parseNota(tafValues.sem1_vc);
+                      const ve = parseNota(v);
+                      setTafValues(p => ({ ...p, sem1_ve: v, taf1: vc !== null && ve !== null ? ((2 * vc + ve) / 3).toFixed(3) : p.taf1 }));
+                    }} />
+                  </div>
+                  <input className="ds-input num" placeholder="Nota VC1 Final" value={tafValues.taf1} onChange={e => setTafValues(p => ({ ...p, taf1: e.target.value }))} style={{ marginTop: '8px', fontWeight: '700', textAlign: 'center' }} />
+                </div>
+                <div style={{ border: '1px solid var(--line)', padding: '12px', borderRadius: '12px' }}>
+                  <strong style={{ fontSize: '13px', color: 'var(--blue)' }}>2º Semestre (VC2)</strong>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginTop: '8px' }}>
+                    <input className="ds-input num" placeholder="VC2" value={tafValues.sem2_vc} onChange={e => {
+                      const v = e.target.value;
+                      const vc = parseNota(v);
+                      const ve = parseNota(tafValues.sem2_ve);
+                      setTafValues(p => ({ ...p, sem2_vc: v, taf2: vc !== null && ve !== null ? ((2 * vc + ve) / 3).toFixed(3) : (vc !== null ? String(vc) : p.taf2) }));
+                    }} />
+                    <input className="ds-input num" placeholder="VE2" value={tafValues.sem2_ve} onChange={e => {
+                      const v = e.target.value;
+                      const vc = parseNota(tafValues.sem2_vc);
+                      const ve = parseNota(v);
+                      setTafValues(p => ({ ...p, sem2_ve: v, taf2: vc !== null && ve !== null ? ((2 * vc + ve) / 3).toFixed(3) : p.taf2 }));
+                    }} />
+                  </div>
+                  <input className="ds-input num" placeholder="Nota VC2 Final" value={tafValues.taf2} onChange={e => setTafValues(p => ({ ...p, taf2: e.target.value }))} style={{ marginTop: '8px', fontWeight: '700', textAlign: 'center' }} />
+                </div>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="ds-btn" onClick={() => setIsTafModalOpen(false)}>Cancelar</button>
+              <button className="ds-btn primary" onClick={handleAplicarTaf}>{ICONS.check} Aplicar no Boletim</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL IMPORTAR DO SGE (29/29 ASP 28) */}
+      {isSgeModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsSgeModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '860px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>📥 Importar Notas do SGE — 2º CFO (Asp 28)</h3>
+                <small style={{ color: 'var(--muted)' }}>Selecione a tabela de notas no SGE (Ctrl+A / Ctrl+C) e cole abaixo</small>
+              </div>
+              <button className="link" onClick={() => setIsSgeModalOpen(false)}>{ICONS.close}</button>
+            </div>
+
+            {sgeEtapa === 'colar' ? (
+              <>
+                <div className="modal-body">
+                  <textarea
+                    rows={10}
+                    className="ds-input"
+                    placeholder="Cole aqui todas as linhas copiadas da tela de notas do SGE..."
+                    value={sgeTexto}
+                    onChange={e => setSgeTexto(e.target.value)}
+                    style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', padding: '12px' }}
+                  />
+                </div>
+                <div className="modal-footer">
+                  <button className="ds-btn" onClick={() => setIsSgeModalOpen(false)}>Cancelar</button>
+                  <button className="ds-btn primary" onClick={handleAnalisarSge}>Analisar Notas do SGE →</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="modal-body">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button className="f" aria-pressed={sgeFiltroStatus === 'todas'} onClick={() => setSgeFiltroStatus('todas')}>
+                        Grade Completa (29)
+                      </button>
+                      <button className="f" aria-pressed={sgeFiltroStatus === 'lidas'} onClick={() => setSgeFiltroStatus('lidas')}>
+                        ✓ Lidas do SGE ({sgeResultado?.estatisticas.totalLidas || 0})
+                      </button>
+                      {(sgeResultado?.estatisticas.totalAusentes || 0) > 0 && (
+                        <button className="f warn" aria-pressed={sgeFiltroStatus === 'ausentes'} onClick={() => setSgeFiltroStatus('ausentes')}>
+                          ⚠️ Ausentes ({sgeResultado.estatisticas.totalAusentes})
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      className="ds-input"
+                      placeholder="Filtrar disciplina..."
+                      value={sgeBusca}
+                      onChange={e => setSgeBusca(e.target.value)}
+                      style={{ maxWidth: '220px' }}
+                    />
+                  </div>
+
+                  <div style={{ maxHeight: '420px', overflowY: 'auto', border: '1px solid var(--line)', borderRadius: '12px' }}>
+                    <table className="sge-table" style={{ width: '100%' }}>
+                      <thead>
+                        <tr>
+                          <th>Disciplina</th>
+                          <th>VC1</th>
+                          <th>VC2</th>
+                          <th>VE1</th>
+                          <th>VF</th>
+                          <th>MF Prévia</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sgeResultado?.materiasGrade
+                          .filter(m => {
+                            if (sgeFiltroStatus === 'lidas' && !m.veioNoSge) return false;
+                            if (sgeFiltroStatus === 'ausentes' && m.veioNoSge) return false;
+                            if (sgeBusca.trim() && !m.nome.toLowerCase().includes(sgeBusca.toLowerCase())) return false;
+                            return true;
+                          })
+                          .map(m => {
+                            const ed = sgeEdicoes[m.id] || {};
+                            const ap = calcularAproveitamento(m, ed);
+                            const isEF = m.id === 'c2_ed_fisica_2';
+                            const isPratica = m.tipo === 'PRATICA_1VC';
+                            const temVc2 = (m.tipo === '2VC' || isEF) && !isPratica;
+                            const temVe1 = m.tipo === 'VC_VE';
+                            return (
+                              <tr key={m.id}>
+                                <td>
+                                  <div style={{ fontWeight: '700', fontSize: '12.5px' }}>{m.nome}</div>
+                                  <span className={`sge-badge ${m.veioNoSge ? 'lida' : 'ausente'}`}>
+                                    {m.veioNoSge ? `✓ Lida (Cód. ${m.codSge})` : '⚠️ Ausente no SGE'}
+                                  </span>
+                                </td>
+                                <td><input className="sge-input" value={ed.vc1 || ''} onChange={e => setSgeEdicoes(p => ({ ...p, [m.id]: { ...p[m.id], vc1: e.target.value, modificado: true } }))} /></td>
+                                <td>{temVc2 ? <input className="sge-input" value={ed.vc2 || ''} onChange={e => setSgeEdicoes(p => ({ ...p, [m.id]: { ...p[m.id], vc2: e.target.value, modificado: true } }))} /> : '—'}</td>
+                                <td>{temVe1 ? <input className="sge-input" value={ed.ve1 || ''} onChange={e => setSgeEdicoes(p => ({ ...p, [m.id]: { ...p[m.id], ve1: e.target.value, modificado: true } }))} /> : '—'}</td>
+                                <td><input className="sge-input" value={ed.vf || ''} onChange={e => setSgeEdicoes(p => ({ ...p, [m.id]: { ...p[m.id], vf: e.target.value, modificado: true } }))} /></td>
+                                <td className="num" style={{ fontWeight: '700', color: 'var(--blue)' }}>{ap.mf !== null ? formatMil(ap.mf) : '—'}</td>
+                              </tr>
+                            );
+                          })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+                  <button className="ds-btn" onClick={() => setSgeEtapa('colar')}>← Colar Novamente</button>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button className="ds-btn" onClick={() => setIsSgeModalOpen(false)}>Cancelar</button>
+                    <button className="ds-btn success" onClick={handleRatificarSge}>✓ Ratificar e Salvar no Boletim</button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL BACKUP */}
+      {isBackupModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsBackupModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '580px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{ICONS.database} Backup & Restauração (.JSON)</h3>
+              <button className="link" onClick={() => setIsBackupModalOpen(false)}>{ICONS.close}</button>
+            </div>
+            <div className="modal-body" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={{ border: '1px solid var(--line)', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <strong>💾 Exportar Cópia</strong>
+                <small style={{ color: 'var(--muted)' }}>Salve suas notas do 2º CFO e conduta em um arquivo seguro.</small>
+                <button className="ds-btn primary" onClick={handleExportarBackup} style={{ marginTop: 'auto' }}>Baixar Backup (.JSON)</button>
+              </div>
+              <div style={{ border: '1px solid var(--line)', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <strong>📂 Restaurar Cópia</strong>
+                {!backupUploadData ? (
+                  <label className="ds-btn" style={{ marginTop: 'auto', cursor: 'pointer', textAlign: 'center' }}>
+                    Carregar .JSON
+                    <input type="file" accept=".json" style={{ display: 'none' }} onChange={handleCarregarBackup} />
+                  </label>
+                ) : (
+                  <>
+                    <small>{backupUploadData.nomeArquivo} ({backupUploadData.qtdNotas} matérias)</small>
+                    <button className="ds-btn success" onClick={handleRestaurarBackup}>Confirmar Restauração</button>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="ds-btn" onClick={() => setIsBackupModalOpen(false)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL PDF COMPROBATÓRIO */}
+      {isPdfModalOpen && (
+        <div className="modal-backdrop" onClick={() => !pdfLoading && setIsPdfModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '560px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{ICONS.file} Documento Comprobatório de Notas (PDF)</h3>
+              <button className="link" onClick={() => setIsPdfModalOpen(false)}>{ICONS.close}</button>
+            </div>
+            <div className="modal-body">
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--muted)' }}>
+                Gere o documento oficial da Turma Aspirantes 2028 com todas as 29 disciplinas, Conduta (P1), fórmulas e o quadro comparativo entre a sua nota calculada e a nota da Administração.
+              </p>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                  <input type="checkbox" checked={pdfOpcoes.incluirAuditoria} onChange={e => setPdfOpcoes(p => ({ ...p, incluirAuditoria: e.target.checked }))} />
+                  <span>Incluir Quadro de Auditoria (Calculado × Administração)</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                  <input type="checkbox" checked={pdfOpcoes.incluirConduta} onChange={e => setPdfOpcoes(p => ({ ...p, incluirConduta: e.target.checked }))} />
+                  <span>Incluir tabela de Conduta Escolar (12 meses)</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                  <input type="checkbox" checked={pdfOpcoes.incluirAssinaturas} onChange={e => setPdfOpcoes(p => ({ ...p, incluirAssinaturas: e.target.checked }))} />
+                  <span>Incluir declaração e campos de assinatura / protocolo CEns</span>
+                </label>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="ds-btn" onClick={() => setIsPdfModalOpen(false)} disabled={pdfLoading}>Fechar</button>
+              <button className="ds-btn" onClick={() => handleGerarPdf('print')} disabled={pdfLoading}>🖨️ Imprimir</button>
+              <button className="ds-btn primary" onClick={() => handleGerarPdf('download')} disabled={pdfLoading}>
+                {pdfLoading ? 'Gerando...' : '📥 Baixar PDF Comprobatório'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL LIMPAR NOTAS COM CONFIRMAÇÃO */}
+      {isLimparModalOpen && (
+        <div className="modal-backdrop" onClick={() => setIsLimparModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: '520px' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header" style={{ background: 'linear-gradient(135deg, #7f1d1d, #b91c1c)', color: '#fff', borderBottom: 'none' }}>
+              <div>
+                <h3 style={{ margin: 0, color: '#fff' }}>Limpar Notas do Boletim</h3>
+                <small style={{ color: 'rgba(255,255,255,0.88)' }}>Escolha os grupos de notas que deseja apagar</small>
+              </div>
+              <button className="link" style={{ color: '#fff' }} onClick={() => setIsLimparModalOpen(false)}>{ICONS.close}</button>
+            </div>
+
+            <div className="modal-body">
+              <label style={{ display: 'flex', gap: '10px', padding: '12px', borderRadius: '12px', border: `1.5px solid ${limparOpcoes.intelectuais ? '#dc2626' : 'var(--line)'}`, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={limparOpcoes.intelectuais}
+                  onChange={e => { setLimparOpcoes(p => ({ ...p, intelectuais: e.target.checked })); setConfirmacaoLimpar(false); }}
+                  style={{ accentColor: '#dc2626' }}
+                />
+                <div>
+                  <strong>Notas Intelectuais (29 Disciplinas e TAF)</strong>
+                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{materiasComNotaCount} de 29 preenchidas</div>
+                </div>
+              </label>
+
+              <label style={{ display: 'flex', gap: '10px', padding: '12px', borderRadius: '12px', border: `1.5px solid ${limparOpcoes.conduta ? '#dc2626' : 'var(--line)'}`, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={limparOpcoes.conduta}
+                  onChange={e => { setLimparOpcoes(p => ({ ...p, conduta: e.target.checked })); setConfirmacaoLimpar(false); }}
+                  style={{ accentColor: '#dc2626' }}
+                />
+                <div>
+                  <strong>Notas de Conduta Escolar (P1)</strong>
+                  <div style={{ fontSize: '12px', color: 'var(--muted)' }}>{mesesPreenchidosCount} de 12 meses preenchidos</div>
+                </div>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '10px', background: 'rgba(220,38,38,0.06)', border: '1px solid rgba(220,38,38,0.25)', cursor: 'pointer', fontSize: '12.5px', fontWeight: '700', color: '#991b1b' }}>
+                <input
+                  type="checkbox"
+                  checked={confirmacaoLimpar}
+                  onChange={e => setConfirmacaoLimpar(e.target.checked)}
+                  style={{ accentColor: '#dc2626' }}
+                />
+                <span>Confirmo que desejo apagar permanentemente as notas selecionadas.</span>
+              </label>
+            </div>
+
+            <div className="modal-footer">
+              <button className="ds-btn" onClick={() => setIsLimparModalOpen(false)}>Cancelar</button>
+              <button
+                className="ds-btn danger"
+                disabled={(!limparOpcoes.intelectuais && !limparOpcoes.conduta) || !confirmacaoLimpar}
+                onClick={handleConfirmarLimparNotas}
+                style={{ opacity: ((!limparOpcoes.intelectuais && !limparOpcoes.conduta) || !confirmacaoLimpar) ? 0.5 : 1 }}
+              >
+                {ICONS.trash} Confirmar e Apagar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
