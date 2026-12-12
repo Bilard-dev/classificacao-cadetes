@@ -163,6 +163,7 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
   const [classificacaoLoading, setClassificacaoLoading] = useState(false);
   const [classificacaoData, setClassificacaoData] = useState({ lista: [], totalCompletos: 0, totalTurma: 198, remoto: false });
   const [buscaClassificacao, setBuscaClassificacao] = useState('');
+  const [minhaPosicaoPrevia, setMinhaPosicaoPrevia] = useState(null);
 
   const syncTimerRef = useRef(null);
   const feedbackTimerRef = useRef(null);
@@ -291,6 +292,32 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
     () => extrairPendenciasProvasDeNotas(notas, MATERIAS_2CFO),
     [notas]
   );
+
+  // Atualiza a posição na Classificação Prévia automaticamente apenas para quem já completou tudo
+  useEffect(() => {
+    if (carregandoDados) return;
+    if (!cadetePreencheuTudo) {
+      setMinhaPosicaoPrevia(null);
+      return;
+    }
+    let ativo = true;
+    const t = setTimeout(async () => {
+      try {
+        const res = await listarClassificacaoPreviaCompletos();
+        if (!ativo) return;
+        const meu = (res.lista || []).find(c => c.re === cadeteRe);
+        setMinhaPosicaoPrevia({
+          posPrevia: meu?.posPrevia ?? null,
+          totalCompletos: res.totalCompletos ?? 0,
+          totalTurma: res.totalTurma ?? 198
+        });
+      } catch (e) {}
+    }, 450);
+    return () => {
+      ativo = false;
+      clearTimeout(t);
+    };
+  }, [carregandoDados, cadetePreencheuTudo, calculos.notaPeriodo, cadeteRe]);
 
   const materiasComNotaCount = useMemo(() => {
     return MATERIAS_2CFO.filter(m => {
@@ -622,6 +649,12 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
       }
       const res = await listarClassificacaoPreviaCompletos();
       setClassificacaoData(res);
+      const meu = (res.lista || []).find(c => c.re === cadeteRe);
+      setMinhaPosicaoPrevia({
+        posPrevia: meu?.posPrevia ?? null,
+        totalCompletos: res.totalCompletos ?? 0,
+        totalTurma: res.totalTurma ?? 198
+      });
     } finally {
       setClassificacaoLoading(false);
     }
@@ -1007,26 +1040,56 @@ export default function BoletimAsp28App({ cadete, onLogout }) {
                   <div className="formula">(2 × P2 + 1 × P1) ÷ 3</div>
                 </div>
 
-                <div className="rank">
-                  <div className="rank-row">
-                    <div className="medal default">
-                      {totalFaltamPreencher === 0 ? '✓' : '📝'}
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <small>
-                        <span>Preenchimento</span>
-                        <i>29 disciplinas</i>
-                      </small>
-                      <strong>{29 - totalFaltamPreencher} / 29 matérias</strong>
-                    </div>
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
-                    {totalFaltamPreencher === 0
-                      ? (pendenciasProvasLista.length > 0
-                        ? `✓ 29 matérias resolvidas (⚠️ ${pendenciasProvasLista.length} c/ prova pendente)`
-                        : '✓ Todas as 29 matérias preenchidas')
-                      : `Faltam provas em ${totalFaltamPreencher} matéria(s) — preencha ou marque "Não fiz / Falta"`}
-                  </div>
+                <div
+                  className="rank"
+                  style={cadetePreencheuTudo ? { cursor: 'pointer' } : undefined}
+                  onClick={() => {
+                    if (cadetePreencheuTudo) handleAbrirClassificacaoPrevia();
+                  }}
+                  title={cadetePreencheuTudo ? 'Clique para abrir a Classificação Prévia' : undefined}
+                >
+                  {cadetePreencheuTudo && minhaPosicaoPrevia ? (
+                    <>
+                      <div className="rank-row">
+                        <div className={`medal ${minhaPosicaoPrevia.posPrevia === 1 ? 'gold' : (minhaPosicaoPrevia.posPrevia === 2 ? 'silver' : (minhaPosicaoPrevia.posPrevia === 3 ? 'bronze' : 'default'))}`}>
+                          {minhaPosicaoPrevia.posPrevia ? `${minhaPosicaoPrevia.posPrevia}º` : '✓'}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <small>
+                            <span>Classificação Prévia</span>
+                            <i>{minhaPosicaoPrevia.totalCompletos} de {minhaPosicaoPrevia.totalTurma}</i>
+                          </small>
+                          <strong style={{ color: 'var(--blue)' }}>
+                            {minhaPosicaoPrevia.posPrevia ? `${minhaPosicaoPrevia.posPrevia}º lugar` : 'Calculando...'}
+                          </strong>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
+                        {minhaPosicaoPrevia.totalCompletos} {minhaPosicaoPrevia.totalCompletos === 1 ? 'cadete já preencheu tudo' : 'cadetes já preencheram tudo'}
+                        {pendenciasProvasLista.length > 0 ? ` · ⚠️ ${pendenciasProvasLista.length} c/ pendência` : ''}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="rank-row">
+                        <div className="medal default">
+                          {totalFaltamPreencher === 0 ? '✓' : '📝'}
+                        </div>
+                        <div style={{ minWidth: 0 }}>
+                          <small>
+                            <span>Preenchimento</span>
+                            <i>29 disciplinas</i>
+                          </small>
+                          <strong>{29 - totalFaltamPreencher} / 29 matérias</strong>
+                        </div>
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>
+                        {totalFaltamPreencher === 0
+                          ? `Faltam ${11 - mesesPreenchidosCount} mes(es) de Conduta p/ ver sua posição`
+                          : `Faltam provas em ${totalFaltamPreencher} matéria(s) — preencha ou marque "Não fiz / Falta"`}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
